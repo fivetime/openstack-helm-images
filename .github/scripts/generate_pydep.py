@@ -26,6 +26,7 @@ import argparse
 import concurrent.futures
 import re
 import sys
+import tomllib
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -101,10 +102,36 @@ def discover_services(repo_root: Path) -> list[tuple[str, list[str]]]:
     return services
 
 
-def fetch_requirements(repo_url: str, ref: str, timeout: int = 30) -> str:
-    url = f"{repo_url}/raw/branch/{ref}/requirements.txt"
+def _fetch(url: str, timeout: int) -> str:
     with urllib.request.urlopen(url, timeout=timeout) as resp:
         return resp.read().decode("utf-8", errors="replace")
+
+
+def fetch_requirements(repo_url: str, ref: str, timeout: int = 30) -> str:
+    """Return the runtime requirements, one per line.
+
+    Projects are moving their runtime dependencies out of requirements.txt
+    and into PEP 621 metadata -- python-openstackclient's master did so and
+    404s here -- so fall back to pyproject.toml and flatten [project]
+    dependencies into the shape the oslo regexes expect. A pyproject that
+    declares dependencies dynamically states nothing, so it is reported as
+    absent rather than as a project with no dependencies at all.
+    """
+    base = f"{repo_url}/raw/branch/{ref}"
+    try:
+        return _fetch(f"{base}/requirements.txt", timeout)
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            raise
+    url = f"{base}/pyproject.toml"
+    deps = (
+        tomllib.loads(_fetch(url, timeout)).get("project", {}).get("dependencies")
+    )
+    if not deps:
+        raise urllib.error.HTTPError(
+            url, 404, "pyproject.toml declares no static dependencies", {}, None
+        )
+    return "\n".join(deps)
 
 
 def scan_service(
