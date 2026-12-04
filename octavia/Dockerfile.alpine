@@ -59,8 +59,11 @@ RUN --mount=type=secret,id=src_repo_token \
  && git -C /tmp/incus-octavia-provider checkout --detach FETCH_HEAD \
  && rm -f /root/.gitconfig
 
+# bash is for the chart's job scripts: db-sync and the other jobs are
+# #!/bin/bash, and Alpine has only busybox ash. The services themselves
+# do not need it.
 RUN apk add --no-cache \
-        python3 \
+        python3 bash \
         libffi libpq librdkafka \
  && apk add --no-cache --virtual .build-deps \
         py3-virtualenv \
