@@ -20,7 +20,7 @@
 #   - lvm:   lvm2/device-mapper        —— LVM 卷驱动
 #   - ceph:  ceph-common/py3-rados/py3-rbd —— RBD 卷/备份驱动(rados/rbd 是 C 扩展，
 #            PyPI 在 musl 上无 wheel，只能用 apk 的 py3-rados19/py3-rbd19，见下)
-#   - qemu:  qemu-img                  —— image<->volume 格式转换
+#   - qemu:  qemu-img qemu-block-rbd   —— image<->volume 格式转换；rbd 模块供 reimage 直写 RBD 卷
 #   - iscsi: open-iscsi/multipath-tools/targetcli —— iSCSI initiator/多路径/LIO target
 #   - 通用:  cryptsetup/util-linux/e2fsprogs/xfsprogs/parted/lsscsi/sg3_utils/nvme-cli
 #
@@ -125,7 +125,7 @@ RUN --mount=type=secret,id=src_repo_token \
         python3 \
         lvm2 lvm2-extra device-mapper \
         ceph-common py3-rados py3-rbd \
-        qemu-img \
+        qemu-img qemu-block-rbd \
         open-iscsi multipath-tools targetcli \
         cryptsetup util-linux e2fsprogs xfsprogs parted lsscsi sg3_utils nvme-cli \
         sudo \

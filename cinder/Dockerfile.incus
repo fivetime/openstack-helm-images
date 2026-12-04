@@ -96,4 +96,23 @@ RUN --mount=type=secret,id=src_repo_token \
     fi \
  && /var/lib/openstack/bin/python3 -c "from cinder_nvme_of.driver import RBDNVMeOFDriver as D; \
 print('cinder-nvme-of driver OK', D.VERSION)"
+# qemu-img's rbd block driver. Alpine ships it as a separate module
+# package, and a base that lacks it fails every volume re-image
+# (os-reimage, used by Nova's volume-backed rebuild): the RBD driver
+# overwrites the existing volume with "qemu-img convert -n ... rbd:...",
+# which qemu-img rejects with "Unknown protocol 'rbd'". QEMU only loads
+# modules built for its own version, so qemu-img is upgraded together with
+# the module. Bases built from the current Dockerfile.alpine already have
+# it and skip the install.
+RUN if [ -f /usr/lib/qemu/block-rbd.so ]; then \
+        echo "qemu-img rbd driver already in CINDER_BASE"; \
+    else \
+        apk add --no-cache --upgrade qemu-img qemu-block-rbd; \
+    fi \
+ && [ "$(apk info -e -v qemu-img | sed 's/^qemu-img-//')" = \
+      "$(apk info -e -v qemu-block-rbd | sed 's/^qemu-block-rbd-//')" ] \
+ && ! qemu-img info 'rbd:probe/probe:mon_host=127.0.0.1:1' 2>&1 \
+      | grep -q "Unknown protocol 'rbd'" \
+ && qemu-img --version | head -n1
+
 CMD ["cinder-api"]
