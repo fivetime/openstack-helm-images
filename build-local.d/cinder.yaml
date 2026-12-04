@@ -70,7 +70,8 @@
         # 2026.2 on Alpine 3.24 (Python 3.14, ceph19 bindings 19.2.4, the same
         # line as nova-incus). Source is the fork branch fivetime/stable/2026.2
         # of fivetime/openstack-cinder = opendev stable/2026.2 plus the
-        # osprofiler SQLAlchemy tracing fix that is not upstream yet; source and
+        # osprofiler SQLAlchemy tracing fix and the volume-reimaged failure event,
+        # neither of which is upstream yet; source and
         # constraints are pinned by SHA. confluent-kafka follows the librdkafka
         # that Alpine 3.24 ships (2.14.1); see Dockerfile.alpine. No master is
         # synthesized from this entry; the 2026.1 entry above provides it.
@@ -88,6 +89,6 @@
             # The fork has no tags; take them from upstream so that pbr gives
             # cinder its real version (Dockerfile.alpine).
             - CINDER_TAGS_REPO=https://opendev.org/openstack/cinder
-            - CINDER_REF=862b4b473b6114dccaf0d88be480abebf627fb9d
+            - CINDER_REF=d7ce4b12824b0df1cbf647d0dcfa7efa7a6af25e
             - CONSTRAINTS=https://opendev.org/openstack/requirements/raw/commit/bab6cd8e3b9a5ac61b98aa7016c7d98b3000a8ac/upper-constraints.txt
             - CONFLUENT_KAFKA_SERIES=2.14
