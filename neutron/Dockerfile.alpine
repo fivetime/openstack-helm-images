@@ -153,10 +153,20 @@ RUN apk add --no-cache --virtual .nb-deps git \
 # `pip install --dry-run` 实测只会新增 etcd3gw / netmiko 及 netmiko 自己的
 # ntc-templates / pyserial / ruamel.yaml / scp / textfsm,不碰 neutron、
 # neutron-lib 和任何 oslo 库。底下那条 "neutron 仍是 git 版" 的断言同时也守着这一层。
+#
+# 上游 2026-12 起 requirements 写 `ncclient[libssh]`,会拉 ssh-python。它没有 musllinux
+# wheel,只能从 sdist 用 cmake 编内置的 libssh(setup.py 固定 -DWITH_GSSAPI=ON),
+# 所以编译期要 build-base/cmake/python3-dev/openssl-dev/krb5-dev/zlib-dev/linux-headers,
+# 运行期 libssh.so.4 要 libgssapi_krb5.so.2 -> krb5-libs 常驻。缺 python3-dev 报
+# Python.h 找不到,缺 krb5-libs 则 import ssh 报 Error loading shared library(都实测过)。
+# 我们只用 netmiko 驱动(Arista/Dell OS9/SONiC),NETCONF 不用;跟随上游依赖而不是在
+# fork 里改 requirements,省得长期维护一处差异。
 ARG NETWORKING_GENERIC_SWITCH_REPO=https://github.com/fivetime/networking-generic-switch.git
 ARG NETWORKING_GENERIC_SWITCH_REF=master
 ADD https://api.github.com/repos/fivetime/networking-generic-switch/git/refs/heads/master /tmp/networking-generic-switch.ref
-RUN apk add --no-cache --virtual .ngs-deps git \
+RUN apk add --no-cache krb5-libs \
+ && apk add --no-cache --virtual .ngs-deps git \
+        build-base cmake python3-dev openssl-dev krb5-dev zlib-dev linux-headers \
  && /var/lib/openstack/bin/pip install --no-cache-dir \
         "networking-generic-switch @ git+${NETWORKING_GENERIC_SWITCH_REPO}@${NETWORKING_GENERIC_SWITCH_REF}" \
  && /var/lib/openstack/bin/pip freeze > /etc/image_info/pip.txt \
@@ -303,7 +313,8 @@ RUN export PYTHONDONTWRITEBYTECODE=1 \
  && python3 -c "from networking_baremetal.plugins.ml2 import baremetal_mech, baremetal_l2vni_mapping; print('networking-baremetal ML2 OK')" \
  && python3 -c "from importlib.metadata import entry_points as e; n={x.name for x in e(group='neutron.ml2.mechanism_drivers')}; m={'baremetal','baremetal-l2vni','genericswitch'}-n; assert not m, 'ML2 entry points missing: %s' % m; print('ML2 entry points OK')" \
  && python3 -c "import netmiko; from networking_generic_switch import generic_switch_mech; print('networking-generic-switch OK, netmiko', netmiko.__version__)" \
- && python3 -c "from importlib.metadata import entry_points as e; n={x.name for x in e(group='generic_switch.devices')}; m={'netmiko_arista_eos','netmiko_ovs_linux','netmiko_fake','netconf_openconfig'}-n; assert not m, 'NGS device drivers missing: %s' % m; print('NGS device drivers OK (%d 种)' % len(n))" \
+ && python3 -c "from importlib.metadata import entry_points as e; n={x.name for x in e(group='generic_switch.devices')}; m={'netmiko_arista_eos','netmiko_dell_force10','netmiko_sonic','netmiko_ovs_linux','netmiko_fake','netconf_openconfig'}-n; assert not m, 'NGS device drivers missing: %s' % m; print('NGS device drivers OK (%d 种)' % len(n))" \
+ && python3 -c "import ssh.session, ncclient.transport; print('ssh-python (libssh) OK')" \
  && python3 -c "import json; from importlib.metadata import distribution as d; u=d('neutron').read_text('direct_url.json'); assert u and 'vcs_info' in json.loads(u), 'neutron is no longer the git build -- a dependency resolver replaced it'; print('neutron still the git build OK')" \
  && python3 -c "import psycopg2, confluent_kafka, pymysql; print('db+kafka drivers OK')" \
  && python3 -c "import ovs.dns_resolve as d; assert getattr(d, '_ovnic_dns_patched', False); print('DNS patch active')" \
