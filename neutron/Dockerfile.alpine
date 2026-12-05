@@ -184,12 +184,6 @@ RUN SP=$(PYTHONDONTWRITEBYTECODE=1 /var/lib/openstack/bin/python3 -c "import sys
 #     for EVPN router ports (upstream schedules among every gateway chassis);
 #     only the chassis that set it are eligible, with no fallback to every
 #     gateway chassis (upstream change 1011429 patch set 5, db47d2a02f).
-#   neutron/0002-ovn-live-migration-wait-per-port.patch -- the wait for the
-#     destination chassis nb_cfg during a live migration is keyed by port, so
-#     an instance with two ports claimed on the same chassis gets both set UP
-#     (the second wait used to equal the first and was dropped, nova timed out
-#     on network-vif-plugged) (bug 2172645; fork commit 99a830fa57 on
-#     fivetime/openstack-neutron fix/ovn-lm-wait-per-port).
 #   neutron/0003-evpn-svd-remove-vni-mapping-before-vlan.patch -- the OVN
 #     agent's SVD removes a VNI's tunnel mapping in its own request before
 #     the VLAN; removing both in one request left FRR's zebra with the VNI as
@@ -224,7 +218,10 @@ RUN SP=$(PYTHONDONTWRITEBYTECODE=1 /var/lib/openstack/bin/python3 -c "import sys
 #     fix-vlan-tunnel-id-range; this is its backport to 0.8.1, the version
 #     upper-constraints pins).
 # A patch that stops applying fails the build on purpose: upstream has changed
-# the code, so the patch has to be rebased (or dropped once merged).
+# the code, so the patch has to be rebased (or dropped once merged). A patch
+# whose fix merged upstream can still apply at an offset and duplicate the
+# code, so drop it when its change merges (0002, the live migration wait keyed
+# by port, was dropped once change 1016620 merged).
 COPY neutron/patches/neutron/ /tmp/patches/neutron/
 COPY neutron/patches/pyroute2/ /tmp/patches/pyroute2/
 COPY neutron/patches/neutron_lib/ /tmp/patches/neutron_lib/
