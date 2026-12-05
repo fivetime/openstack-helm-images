@@ -259,7 +259,9 @@ RUN SP=$(PYTHONDONTWRITEBYTECODE=1 /var/lib/openstack/bin/python3 -c "import sys
 #     reported with updated_pending_status, so it leaves PENDING_CREATE
 #     (and the flag Process.update() sets is no longer lost when the status
 #     is parsed again before it is reported).
-#     Not submitted upstream yet. Applied only where the swanctl driver
+#     Upstream changes 1019132 and 1019133 (topic swanctl-fixes; fork
+#     fivetime/openstack-neutron-vpnaas fix/swanctl-pending-status), the
+#     driver file only; drop when they merge. Applied only where the swanctl driver
 #     exists (master; stable/2026.2 does not have it).
 # A patch that stops applying fails the build on purpose: upstream has changed
 # the code, so the patch has to be rebased (or dropped once merged). A patch

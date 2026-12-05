@@ -1,5 +1,5 @@
 diff --git a/neutron_vpnaas/services/vpn/device_drivers/strongswan_ipsec.py b/neutron_vpnaas/services/vpn/device_drivers/strongswan_ipsec.py
-index e3265ad80..5c01a40e2 100644
+index e3265ad80..becc6177d 100644
 --- a/neutron_vpnaas/services/vpn/device_drivers/strongswan_ipsec.py
 +++ b/neutron_vpnaas/services/vpn/device_drivers/strongswan_ipsec.py
 @@ -14,12 +14,14 @@
@@ -21,10 +21,10 @@ index e3265ad80..5c01a40e2 100644
          self.copy_and_overwrite(cfg.CONF.strongswan.default_config_area,
                                  self._get_config_filename('strongswan.d'))
  
-+        # The namespace wrapper bind-mounts this directory over /etc, and
-+        # a charon built with a user and group to drop to (--with-user and
-+        # --with-group, as on Alpine) looks them up there: without passwd
-+        # and group it aborts with "invalid uid/gid".
++        # The namespace wrapper mounts this directory over /etc. A charon
++        # built to drop privileges (--with-user/--with-group, as on Alpine)
++        # looks its user and group up there and aborts with "invalid
++        # uid/gid" if they are missing.
 +        for name in ('passwd', 'group'):
 +            src = os.path.join('/etc', name)
 +            if os.path.isfile(src):
@@ -33,35 +33,31 @@ index e3265ad80..5c01a40e2 100644
      def _extract_and_record_connection_status(self, status_output):
          """Parse 'swanctl --list-sas' output and record the status.
  
-@@ -461,7 +472,12 @@ class SwanctlProcess(ipsec.BaseSwanProcess):
+@@ -461,7 +472,10 @@ class SwanctlProcess(ipsec.BaseSwanProcess):
              self.connection_status = {}
              return
          # Reset any status recorded in previous iterations so only the
 -        # connections reported by charon in this run are kept.
-+        # connections reported by charon in this run are kept, but keep
-+        # the updated_pending_status flags not reported yet: the status
-+        # is parsed afresh on every report_status() call, and a flag set
-+        # by Process.update() would otherwise be lost before it reaches
-+        # the server.
++        # connections reported by charon in this run are kept. The
++        # status is parsed again on every report, so keep the
++        # updated_pending_status flags that have not been reported yet.
 +        previous = self.connection_status
          self.connection_status = {}
          for line in status_output.split('\n'):
              m = self.STATUS_PATTERN.search(line)
-@@ -469,6 +485,21 @@ class SwanctlProcess(ipsec.BaseSwanProcess):
+@@ -469,6 +483,19 @@ class SwanctlProcess(ipsec.BaseSwanProcess):
                  self._record_connection_status(
                      m.group(1),
                      self.STATUS_MAP.get(m.group(2), constants.DOWN))
 +        for conn_id, conn_status in self.connection_status.items():
 +            if previous.get(conn_id, {}).get('updated_pending_status'):
 +                conn_status['updated_pending_status'] = True
-+        # The server moves a connection out of PENDING_* only when it is
-+        # reported with updated_pending_status. Process.update() sets it
-+        # for the connections charon reports at sync time, but swanctl
-+        # initiates them asynchronously and the status is parsed afresh
-+        # here on every report, so a CHILD_SA installed after the sync
-+        # would stay PENDING_CREATE: flag the connections that are still
-+        # pending in the service the agent was given.
-+        for conn in self.vpnservice.get('ipsec_site_connections', []):
++        # charon initiates the connections asynchronously, so a CHILD_SA
++        # usually comes up after the sync that set the flags above. The
++        # server only moves a connection out of PENDING_* when it is
++        # reported with updated_pending_status: set it for the
++        # connections still pending in this service.
++        for conn in self.vpnservice['ipsec_site_connections']:
 +            conn_status = self.connection_status.get(conn['id'])
 +            if conn_status and plugin_utils.in_pending_status(conn['status']):
 +                conn_status['updated_pending_status'] = True
