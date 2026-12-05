@@ -1,0 +1,54 @@
+diff --git a/neutron_vpnaas/services/vpn/device_drivers/strongswan_ipsec.py b/neutron_vpnaas/services/vpn/device_drivers/strongswan_ipsec.py
+index e3265ad80..a6b3f62dd 100644
+--- a/neutron_vpnaas/services/vpn/device_drivers/strongswan_ipsec.py
++++ b/neutron_vpnaas/services/vpn/device_drivers/strongswan_ipsec.py
+@@ -14,12 +14,14 @@
+ #    under the License.
+ 
+ import os
++import shutil
+ import time
+ import warnings
+ 
+ from neutron.agent.linux import ip_lib
+ from neutron.agent.linux import utils
+ from neutron_lib import constants
++from neutron_lib.plugins import utils as plugin_utils
+ from neutron_lib.utils import file as file_utils
+ from oslo_config import cfg
+ from oslo_log import log as logging
+@@ -446,6 +448,15 @@ class SwanctlProcess(ipsec.BaseSwanProcess):
+         self.copy_and_overwrite(cfg.CONF.strongswan.default_config_area,
+                                 self._get_config_filename('strongswan.d'))
+ 
++        # The namespace wrapper bind-mounts this directory over /etc, and
++        # a charon built with a user and group to drop to (--with-user and
++        # --with-group, as on Alpine) looks them up there: without passwd
++        # and group it aborts with "invalid uid/gid".
++        for name in ('passwd', 'group'):
++            src = os.path.join('/etc', name)
++            if os.path.isfile(src):
++                shutil.copyfile(src, self._get_config_filename(name))
++
+     def _extract_and_record_connection_status(self, status_output):
+         """Parse 'swanctl --list-sas' output and record the status.
+ 
+@@ -469,6 +480,18 @@ class SwanctlProcess(ipsec.BaseSwanProcess):
+                 self._record_connection_status(
+                     m.group(1),
+                     self.STATUS_MAP.get(m.group(2), constants.DOWN))
++        # The server moves a connection out of PENDING_* only when it is
++        # reported with updated_pending_status. Process.update() sets it
++        # for the connections charon reports at sync time, but swanctl
++        # initiates them asynchronously and the status is parsed afresh
++        # here on every report, so a CHILD_SA installed after the sync
++        # would stay PENDING_CREATE: flag the connections that are still
++        # pending in the service the agent was given.
++        for conn in self.vpnservice.get('ipsec_site_connections', []):
++            conn_status = self.connection_status.get(conn['id'])
++            if conn_status and plugin_utils.in_pending_status(conn['status']):
++                conn_status['updated_pending_status'] = True
++                conn['status'] = conn_status['status']
+ 
+     def _wait_for_charon_ready(self, timeout=10):
+         """Wait for the charon daemon to accept VICI connections.

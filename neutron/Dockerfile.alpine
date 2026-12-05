@@ -250,6 +250,15 @@ RUN SP=$(PYTHONDONTWRITEBYTECODE=1 /var/lib/openstack/bin/python3 -c "import sys
 #     SVD got no VLAN-to-VNI mapping and FRR saw no L3 VNI (fivetime/pyroute2
 #     fix-vlan-tunnel-id-range; this is its backport to 0.8.1, the version
 #     upper-constraints pins).
+#   neutron_vpnaas/0001-swanctl-charon-user-and-pending-status.patch -- two
+#     fixes to the swanctl driver (OvnSwanctlDriver) that VPNaaS needs here:
+#     the per-router config directory, which the namespace wrapper mounts over
+#     /etc, gets passwd and group, as Alpine's charon drops to the ipsec user
+#     and aborts with "invalid uid/gid" without them; and a connection whose
+#     CHILD_SA comes up after the sync (swanctl initiates asynchronously) is
+#     reported with updated_pending_status, so it leaves PENDING_CREATE.
+#     Not submitted upstream yet. Applied only where the swanctl driver
+#     exists (master; stable/2026.2 does not have it).
 # A patch that stops applying fails the build on purpose: upstream has changed
 # the code, so the patch has to be rebased (or dropped once merged). A patch
 # whose fix merged upstream can still apply at an offset and duplicate the
@@ -258,6 +267,7 @@ RUN SP=$(PYTHONDONTWRITEBYTECODE=1 /var/lib/openstack/bin/python3 -c "import sys
 COPY neutron/patches/neutron/ /tmp/patches/neutron/
 COPY neutron/patches/pyroute2/ /tmp/patches/pyroute2/
 COPY neutron/patches/neutron_lib/ /tmp/patches/neutron_lib/
+COPY neutron/patches/neutron_vpnaas/ /tmp/patches/neutron_vpnaas/
 
 # vtysh, which the OVN agent's ovn-evpn extension runs (through privsep)
 # against the FRR of the chart's daemonset_ovn_evpn_frr. It is the frr APK the
@@ -272,6 +282,9 @@ RUN apk add --no-cache --virtual .patch-deps patch \
  && SP=$(PYTHONDONTWRITEBYTECODE=1 /var/lib/openstack/bin/python3 -c "import sysconfig; print(sysconfig.get_paths()['purelib'])") \
  && for p in /tmp/patches/*/*.patch; do \
         project=${p%/*}; project=${project##*/}; \
+        if [ "${project}" = neutron_vpnaas ] && ! grep -q 'class SwanctlProcess' "${SP}/neutron_vpnaas/services/vpn/device_drivers/strongswan_ipsec.py"; then \
+            echo "skipping ${project}/${p##*/}: no swanctl driver"; continue; \
+        fi; \
         echo "applying ${project}/${p##*/}"; \
         patch -p1 -d "${SP}" < "${p}" || exit 1; \
         echo "${project} patch ${p##*/}" >> /etc/image_info/patches.txt; \
