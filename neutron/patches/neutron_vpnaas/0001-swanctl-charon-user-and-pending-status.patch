@@ -1,5 +1,5 @@
 diff --git a/neutron_vpnaas/services/vpn/device_drivers/strongswan_ipsec.py b/neutron_vpnaas/services/vpn/device_drivers/strongswan_ipsec.py
-index e3265ad80..a6b3f62dd 100644
+index e3265ad80..5c01a40e2 100644
 --- a/neutron_vpnaas/services/vpn/device_drivers/strongswan_ipsec.py
 +++ b/neutron_vpnaas/services/vpn/device_drivers/strongswan_ipsec.py
 @@ -14,12 +14,14 @@
@@ -33,10 +33,27 @@ index e3265ad80..a6b3f62dd 100644
      def _extract_and_record_connection_status(self, status_output):
          """Parse 'swanctl --list-sas' output and record the status.
  
-@@ -469,6 +480,18 @@ class SwanctlProcess(ipsec.BaseSwanProcess):
+@@ -461,7 +472,12 @@ class SwanctlProcess(ipsec.BaseSwanProcess):
+             self.connection_status = {}
+             return
+         # Reset any status recorded in previous iterations so only the
+-        # connections reported by charon in this run are kept.
++        # connections reported by charon in this run are kept, but keep
++        # the updated_pending_status flags not reported yet: the status
++        # is parsed afresh on every report_status() call, and a flag set
++        # by Process.update() would otherwise be lost before it reaches
++        # the server.
++        previous = self.connection_status
+         self.connection_status = {}
+         for line in status_output.split('\n'):
+             m = self.STATUS_PATTERN.search(line)
+@@ -469,6 +485,21 @@ class SwanctlProcess(ipsec.BaseSwanProcess):
                  self._record_connection_status(
                      m.group(1),
                      self.STATUS_MAP.get(m.group(2), constants.DOWN))
++        for conn_id, conn_status in self.connection_status.items():
++            if previous.get(conn_id, {}).get('updated_pending_status'):
++                conn_status['updated_pending_status'] = True
 +        # The server moves a connection out of PENDING_* only when it is
 +        # reported with updated_pending_status. Process.update() sets it
 +        # for the connections charon reports at sync time, but swanctl
