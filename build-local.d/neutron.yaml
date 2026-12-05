@@ -55,6 +55,8 @@
             - 2026.2-alpine_3.24
           build_args:
             - NEUTRON_REF=stable/2026.2
+            # neutron-vpnaas from the same branch as neutron.
+            - NEUTRON_VPNAAS_REF=stable/2026.2
             - CONSTRAINTS=https://opendev.org/openstack/requirements/raw/branch/stable/2026.2/upper-constraints.txt
             # networking-baremetal 只有 master 带 L2VNI mechanism driver(fork 自有),
             # 上游最新 stable 才到 2025.2。两个 cell 都用 master。
@@ -73,6 +75,8 @@
             - master-alpine_3.24
           build_args:
             - NEUTRON_REF=master
+            # neutron-vpnaas from the same branch as neutron.
+            - NEUTRON_VPNAAS_REF=master
             - CONSTRAINTS=https://opendev.org/openstack/requirements/raw/branch/master/upper-constraints.txt
             # networking-baremetal 只有 master 带 L2VNI mechanism driver(fork 自有),
             # 上游最新 stable 才到 2025.2。两个 cell 都用 master。

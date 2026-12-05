@@ -8,7 +8,7 @@
 # 符号链接补路径。官方的 sudoers/privsep 在其 BASE_RUNTIME(airshipit/base)基底里，
 # 而 alpine 基底没有，故由本镜像补 /etc/sudoers.d/neutron。
 #
-# 相对官方的“我方增量”五样：
+# 相对官方的“我方增量”六样：
 #   1. ovsdb_dns_patch —— 把 ovs.dns_resolve.resolve 换成同步 getaddrinfo。python 版
 #      ovs 库只靠 unbound 异步解析 DNS，一次性 OVSDB 连接拿不到结果 -> ovn_nb_connection
 #      只能写裸 IP(单 VIP -> RAFT 抖动)。补丁后可用 per-pod RAFT 成员列表(DNS)跟随
@@ -21,6 +21,8 @@
 #      PROFILES 里的 `baremetal` 经 pydep 带进来,alpine 变体不走 pydep,故显式装。
 #   5. networking-generic-switch —— 把 VLAN 落到物理交换机端口上的 genericswitch
 #      ML2 driver(+netmiko)。没有它裸机端口只能停在 binding_failed。
+#   6. neutron-vpnaas + strongswan —— ovn-vpnaas 服务插件和 neutron-ovn-vpn-agent。
+#      官方 ubuntu 镜像靠 PROFILES 里的 `vpn` 带进来,alpine 变体同样要显式装。
 #
 # FROM the fork's openvswitch:alpine_latest (openvswitch/Dockerfile.alpine), for the
 # ovs-vsctl/ovsdb-client/ovs-ofctl/ovs-appctl the server and agents run. Not
@@ -175,6 +177,27 @@ RUN apk add --no-cache krb5-libs \
  && find /var/lib/openstack -type d -name '__pycache__' -delete \
  && rm -rf /root/.cache /tmp/*
 
+# neutron-vpnaas: the ovn-vpnaas service plugin (neutron-server) and the
+# neutron-ovn-vpn-agent the chart's daemonset_ovn_vpn_agent runs, with
+# strongSwan (swanctl/charon, and the ipsec starter that launches charon). The ubuntu image gets both
+# from the `vpn` profile (pydep/bindep); this variant does not use the
+# profiles. --no-deps for the reason given for networking-baremetal above:
+# neutron-vpnaas requires neutron, and pip would replace the git-built neutron
+# with one from PyPI; its other requirements are all installed with neutron.
+# NEUTRON_VPNAAS_REF follows NEUTRON_REF (master with master, stable with
+# stable): the plugin imports neutron's internals.
+ARG NEUTRON_VPNAAS_REPO=https://opendev.org/openstack/neutron-vpnaas
+ARG NEUTRON_VPNAAS_REF=stable/2026.1
+RUN apk add --no-cache strongswan \
+ && apk add --no-cache --virtual .vpnaas-deps git \
+ && /var/lib/openstack/bin/pip install --no-cache-dir --no-deps \
+        "neutron-vpnaas @ git+${NEUTRON_VPNAAS_REPO}@${NEUTRON_VPNAAS_REF}" \
+ && /var/lib/openstack/bin/pip freeze > /etc/image_info/pip.txt \
+ && apk del .vpnaas-deps \
+ && find /var/lib/openstack -name '*.pyc' -delete \
+ && find /var/lib/openstack -type d -name '__pycache__' -delete \
+ && rm -rf /root/.cache /tmp/*
+
 # DNS 修复：把 ovs.dns_resolve.resolve 换成同步 getaddrinfo。.pth 放进 venv 的
 # site-packages，对 venv 里所有进程(neutron-server/ovn-agent/db-manage)生效，
 # 不改上游 neutron 代码。
@@ -324,6 +347,10 @@ RUN export PYTHONDONTWRITEBYTECODE=1 \
  && python3 -c "from importlib.metadata import entry_points as e; assert 'network_internal_dns' in {x.name for x in e(group='neutron.ml2.extension_drivers')}; from neutron_lib.api.definitions import network_internal_dns as d; from neutron.common.ovn import extensions as x; assert d.ALIAS in x.ML2_SUPPORTED_API_EXTENSIONS; from neutron.plugins.ml2.extensions import network_internal_dns; print('network-internal-dns patch active')" \
  && python3 -c "from importlib.metadata import entry_points as e; assert 'network_metadata_stateful_ipv6' in {x.name for x in e(group='neutron.ml2.extension_drivers')}; from neutron_lib.api.definitions import network_metadata_stateful_ipv6 as d; from neutron.common.ovn import extensions as x; assert d.ALIAS in x.ML2_SUPPORTED_API_EXTENSIONS; from neutron.plugins.ml2.extensions import network_metadata_stateful_ipv6; print('network-internal-dns patch active')" \
  && vtysh --help > /dev/null && echo "vtysh from $(apk info -e -v frr) OK" \
+ && python3 -c "from neutron_vpnaas.services.vpn import ovn_plugin; from neutron_vpnaas.services.vpn.service_drivers import ovn_ipsec; from neutron_vpnaas.services.vpn.device_drivers import ovn_ipsec as d; from importlib.metadata import entry_points as e; assert 'ovn-vpnaas' in {x.name for x in e(group='neutron.service_plugins')}; print('neutron-vpnaas (ovn-vpnaas) OK')" \
+ && for c in neutron-ovn-vpn-agent neutron-vpn-netns-wrapper ipsec; do command -v "$c" >/dev/null || { echo "MISSING $c"; exit 1; }; done \
+ && test -f /var/lib/openstack/etc/neutron/rootwrap.d/vpnaas.filters \
+ && echo "strongSwan $(ipsec --version | head -1)" \
  && echo "venv layout OK (neutron in /var/lib/openstack)"
 
 CMD ["neutron-ovn-agent"]
