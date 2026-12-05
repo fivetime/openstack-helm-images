@@ -1,0 +1,25 @@
+---
+# Fork-only: raas-bkagent, the agent baked into RaaS runner images.
+#
+# openstack-runner-images 的 install-raas-buildkit.sh 从这个镜像里取出二进制,
+# 经 Harbor 的 cache-ghcr 代理拉取(harbor.tue.jp/cache-ghcr/fivetime/openstackhelm/raas-bkagent)。
+# 以前靠 openstack-raas 的 make agent-image 手工推 harbor.tue.jp/fivetime,
+# 需要 Harbor 推送身份;改由本仓库 CI 构建后不再需要。
+#
+# 只出 amd64:runner 镜像只有 x86_64(arm64 未接,见 openstack-runner-images docs/openstack.md)。
+
+- job:
+    name: build-local-raas-bkagent
+    description: Build the RaaS BuildKit agent distribution image (Go, fork-only).
+    vars:
+      container_images:
+        - context: raas-bkagent
+          repository: openstackhelm/raas-bkagent
+          container_filename: Dockerfile
+          arch:
+            - linux/amd64
+          tags:
+            - latest
+          build_args:
+            # 与 raas 镜像同一个 pin 规则:发版时改这一行并同步 Dockerfile 的默认值。
+            - RAAS_REF=742a0e5679a6741c58b964b68c2055c307807c9a
