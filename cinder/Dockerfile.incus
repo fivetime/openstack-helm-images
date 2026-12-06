@@ -70,7 +70,7 @@ RUN if /var/lib/openstack/bin/python3 -c "import opentelemetry.exporter.otlp.pro
 # needs nothing the base lacks, and pip must not move oslo.* past the
 # constraints.
 ARG NVMEOF_DRIVER_REPO=https://github.com/fivetime/cinder-nvme-of.git
-ARG NVMEOF_DRIVER_REF=0db835298c75626df7301d9be34054d66c785991
+ARG NVMEOF_DRIVER_REF=92bf030b0dddba4d66b73364bdc247b6288f12b3
 RUN --mount=type=secret,id=src_repo_token \
     if grep -qx "cinder-nvme-of @ git+${NVMEOF_DRIVER_REPO}@${NVMEOF_DRIVER_REF}" \
             /etc/image_info/pip.txt; then \

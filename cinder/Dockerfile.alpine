@@ -106,7 +106,7 @@ ARG CONFLUENT_KAFKA_SERIES=2.12
 #       而 `ADD <url>` 没法带 Authorization 头)。
 # 换驱动版本 = 改下面这行 SHA(或在 build-local.d/cinder.yaml 里传 build_arg)。
 ARG NVMEOF_DRIVER_REPO=https://github.com/fivetime/cinder-nvme-of.git
-ARG NVMEOF_DRIVER_REF=0db835298c75626df7301d9be34054d66c785991
+ARG NVMEOF_DRIVER_REF=92bf030b0dddba4d66b73364bdc247b6288f12b3
 
 # 运行期工具/库 + 一次性 build 依赖(--virtual 装完即删)。
 #  - python3: venv 解释器(venv 的 bin/python 指向系统 python3，版本随 Alpine:3.23=3.12、3.24=3.14)
