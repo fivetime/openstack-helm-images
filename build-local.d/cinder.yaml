@@ -89,6 +89,6 @@
             # The fork has no tags; take them from upstream so that pbr gives
             # cinder its real version (Dockerfile.alpine).
             - CINDER_TAGS_REPO=https://opendev.org/openstack/cinder
-            - CINDER_REF=d7ce4b12824b0df1cbf647d0dcfa7efa7a6af25e
+            - CINDER_REF=1f522b82681bab1e5e8c47eb8d6936caf0bb8cd8
             - CONSTRAINTS=https://opendev.org/openstack/requirements/raw/commit/bab6cd8e3b9a5ac61b98aa7016c7d98b3000a8ac/upper-constraints.txt
             - CONFLUENT_KAFKA_SERIES=2.14
