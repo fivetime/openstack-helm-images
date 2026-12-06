@@ -63,7 +63,13 @@
           build_args:
             - "BASE_VENV_BUILDER=quay.io/airshipit/venv_builder:2026.2-ubuntu_resolute"
             - "BASE_RUNTIME=quay.io/airshipit/base:2026.2-ubuntu_resolute"
-            - "GLANCE_REF=stable/2026.2"
+            # Build from our fork's 2026.2-fivetime branch: opendev's
+            # stable/2026.2 plus the location hash task saving its result
+            # on a fresh copy of the image, so that properties set while it
+            # reads the data (right after a Nova snapshot) are kept.
+            # Keep the fork free of tags: pbr takes the version from them.
+            - "GLANCE_REPO=https://github.com/fivetime/openstack-glance"
+            - "GLANCE_REF=2026.2-fivetime"
     files: &glance_files
       - glance/.*
       - zuul.d/glance.yaml

@@ -22,6 +22,12 @@ RUN if [ -s /etc/image_info/bindep_build.txt ]; then \
         && rm -rf /var/lib/apt/lists/*; \
     fi
 
+# A clone of a moving branch inside an unchanging RUN gets its layer reused
+# and quietly builds yesterday's code. The 2026.2 cell builds from the
+# fivetime fork branch below; when it moves, this ref file changes and the
+# clone layer rebuilds.
+ADD https://api.github.com/repos/fivetime/openstack-glance/git/refs/heads/2026.2-fivetime /tmp/glance.ref
+
 RUN sed -i '/^glance===/d' /upper-constraints.txt \
     && git clone --filter=blob:none -b ${GLANCE_REF} ${GLANCE_REPO} /tmp/glance \
     && uv pip install \
