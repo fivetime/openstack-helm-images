@@ -27,7 +27,7 @@
           tags:
             - 2026.2-alpine_3.24
           build_args:
-            - CINDER_BASE=ghcr.io/fivetime/openstackhelm/cinder@sha256:f8d0125056dc64d2146374bf935408bcea9ff0777b2d430db7852e0a75d016f2
-            - CINDER_COMMIT=d7ce4b12824b0df1cbf647d0dcfa7efa7a6af25e
+            - CINDER_BASE=ghcr.io/fivetime/openstackhelm/cinder@sha256:5abd7f2d261cc9a958fbfd9ba49c3bf691ae03f29116a55c41e96a1de73e403a
+            - CINDER_COMMIT=1f522b82681bab1e5e8c47eb8d6936caf0bb8cd8
             - NOVA_INCUS_REF=9ab9371ad4cd274e97376bc636149db7784981f4
             - INCUS_CINDER_PATCH=patches/cinder/2026.2/attachment-request-idempotency.patch
