@@ -69,8 +69,11 @@
             # metric created by a long-running gnocchi-api looked inactive from
             # the start and the janitor could end its resource. A tag, so
             # `git clone -b` takes it and setuptools_scm versions it.
+            # post2 adds [storage] resource_restore_grace_period
+            # (gnocchixyz/gnocchi#1539): measures stamped at or just after
+            # ended_at no longer clear it.
             - "GNOCCHI_REPO=https://github.com/fivetime/gnocchi"
-            - "GNOCCHI_REF=4.7.1.post1"
+            - "GNOCCHI_REF=4.7.1.post2"
             # fivetime/cotyledon fix/default-fork-start-method, see the
             # cotyledon note in gnocchi/Dockerfile.
             - "COTYLEDON_REF=e76637295655dc9b4561bdd2cafc677135e9bd3f"
