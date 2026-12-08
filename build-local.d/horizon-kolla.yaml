@@ -45,5 +45,7 @@
             - ZAQAR_UI_VERSION=21.0.0
             # barbican-ui has only master; latest commit at the 2026.2 bump
             - BARBICAN_UI_REF=3285e42b0297802bf74270fa755ee6be514f8dc7
+            # magnum-ui master: magnumclient 5.0 list() takes keywords only
+            - MAGNUM_UI_REF=1c3035bfc968c2cd26a5c556fdac5dd810e4dc1b
             - RAAS_UI_REF=3aab9567ae54942a74b5417331c5553ededa0192
             - DAAS_UI_REF=4e1991393b745d4c9818f613b0c21061357c680f

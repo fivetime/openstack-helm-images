@@ -186,6 +186,26 @@ RUN curl -fsSL "https://releases.openstack.org/constraints/upper/${RELEASE}" \
        && grep -q '许可证' \
             /var/lib/kolla/venv/lib/python3*/site-packages/trove_dashboard/locale/zh_Hans/LC_MESSAGES/django.mo
 
+# magnum-ui ships in the kolla base, but the 2026.2 release calls
+# magnumclient 5.0's list() methods positionally while 5.0 takes keywords
+# only: the Clusters panel and the admin Quotas panel fail with
+# "ClusterManager.list() takes 1 positional argument but 6 were given".
+# Upstream fixed it on master (6029838) with a few more (template update
+# keeps driver/tags, Quotas restricted to admins, template filtering);
+# none are on stable/2026.2 yet. Empty (2026.1) keeps the kolla build.
+# --no-deps keeps the base's magnumclient; the commit is pinned.
+ARG MAGNUM_UI_REPO=https://opendev.org/openstack/magnum-ui
+ARG MAGNUM_UI_REF=""
+RUN if [ -n "${MAGNUM_UI_REF}" ]; then \
+        /var/lib/kolla/venv/bin/pip install --no-cache-dir --no-deps --force-reinstall \
+            "git+${MAGNUM_UI_REPO}@${MAGNUM_UI_REF}#egg=magnum-ui" \
+        && /var/lib/kolla/venv/bin/pip check \
+        # guard: the reason for this layer is the keyword call
+        && grep -q 'clusters.list(' /var/lib/kolla/venv/lib/python3*/site-packages/magnum_ui/api/magnum.py \
+        && ! grep -q 'clusters.list(limit, marker' /var/lib/kolla/venv/lib/python3*/site-packages/magnum_ui/api/magnum.py \
+        && ls /var/lib/kolla/venv/lib/python3*/site-packages/magnum_ui/enabled/_[1-9]*.py >/dev/null; \
+    fi
+
 # The fivetime panels (raas-ui, daas-ui) go in their own layer with the
 # secret mount, kept apart from the public plugins above so a token
 # rotation or a panel bump does not invalidate their (slow,
