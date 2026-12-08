@@ -30,11 +30,16 @@ ARG MAGNUM_REF=stable/2026.1
 # fivetime.16 runs under Magnum 2026.2, which dropped eventlet and novaclient:
 # the Rust calls only go through eventlet.tpool when eventlet is patched in (a
 # tpool call from a native thread never returns), and novaclient is optional.
+# fivetime.17 merges upstream 0.39.0 and later: upstream took that 2026.2 fix in
+# its reworked form (nova through openstacksdk on every release), empty
+# failureDomain values are now really removed, pkg_resources is gone, and new
+# opt-in labels arrived (kubelet serving certificate verification, cinder CSI
+# topology and volume binding mode). The fork's additions are unchanged.
 ARG MAGNUM_CLUSTER_API_REPO=https://github.com/fivetime/magnum-cluster-api.git
 # Must be a tag, not a branch: build.rs feeds git describe into VERGEN_GIT_DESCRIBE,
 # which names the ClusterClass and is asserted non-empty at compile time. A shallow
 # branch clone carries no tags and the build fails there.
-ARG MAGNUM_CLUSTER_API_REF=v0.38.2-fivetime.16
+ARG MAGNUM_CLUSTER_API_REF=v0.39.0-fivetime.17
 ARG PROFILES=""
 
 # Use bindep to determine packages needed for this profile set
