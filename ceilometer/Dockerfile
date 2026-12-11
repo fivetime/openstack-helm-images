@@ -23,18 +23,39 @@ ARG CEILOMETER_REF=master
 # update/show/delete on a pool lands on a nonexistent resource (404).
 ARG GNOCCHICLIENT_REPO=https://github.com/fivetime/python-gnocchiclient
 ARG GNOCCHICLIENT_REF=master
-ARG PROFILES="fluent apache"
+ARG EXTRA_PACKAGES=""
+ARG EXTRA_PYTHON_PACKAGES=""
 
-# Use bindep to determine packages needed for this profile set
-COPY bindep.txt pydep.txt /opt/
-RUN mkdir -p /etc/image_info && \
-    uvx bindep -f /opt/bindep.txt -b -l newline ceilometer ${PROFILES} > /etc/image_info/bindep_runtime.txt && \
-    uvx bindep -f /opt/bindep.txt -b -l newline ceilometer build ${PROFILES} > /etc/image_info/bindep_build.txt && \
-    uvx bindep -f /opt/pydep.txt -b -l newline ceilometer ${PROFILES} > /etc/image_info/python_packages.txt
+# System packages, installed in both the build and the runtime stage.
+# Fork additions: libvirt0 (compute agent libvirt inspector).
+COPY <<EOF /etc/image_info/packages.txt
+apache2
+libapache2-mod-wsgi-py3
+libvirt0
+EOF
 
-RUN if [ -s /etc/image_info/bindep_build.txt ]; then \
+# Python packages installed into the venv in addition to the project.
+# Fork additions: confluent-kafka (oslo.messaging kafka driver, Redpanda);
+# etcd3gw (tooz etcd3 driver); libvirt-python (compute agent libvirt
+# inspector).
+COPY <<EOF /etc/image_info/python_packages.txt
+confluent-kafka
+etcd3gw
+fluent-logger
+libvirt-python
+pymysql
+python-memcached
+uwsgi
+EOF
+
+# EXTRA_PACKAGES and EXTRA_PYTHON_PACKAGES are space-separated packages
+# added to the lists above.
+RUN for p in ${EXTRA_PACKAGES}; do echo "$p" >> /etc/image_info/packages.txt; done \
+    && for p in ${EXTRA_PYTHON_PACKAGES}; do echo "$p" >> /etc/image_info/python_packages.txt; done
+
+RUN if [ -s /etc/image_info/packages.txt ]; then \
         apt-get update \
-        && DEBIAN_FRONTEND=noninteractive xargs --no-run-if-empty apt-get install -y --no-install-recommends < /etc/image_info/bindep_build.txt \
+        && DEBIAN_FRONTEND=noninteractive xargs apt-get install -y --no-install-recommends < /etc/image_info/packages.txt \
         && rm -rf /var/lib/apt/lists/*; \
     fi
 
@@ -99,10 +120,10 @@ COPY --from=build --link /var/lib/openstack /var/lib/openstack
 COPY --from=build /etc/image_info /etc/image_info
 COPY --from=build /upper-constraints.txt /
 
-# Install packages determined by bindep in build stage
-RUN if [ -s /etc/image_info/bindep_runtime.txt ]; then \
+# Install the system packages listed in the build stage.
+RUN if [ -s /etc/image_info/packages.txt ]; then \
         apt-get update \
-        && DEBIAN_FRONTEND=noninteractive xargs --no-run-if-empty apt-get install -y --no-install-recommends < /etc/image_info/bindep_runtime.txt \
+        && DEBIAN_FRONTEND=noninteractive xargs apt-get install -y --no-install-recommends < /etc/image_info/packages.txt \
         && rm -rf /var/lib/apt/lists/*; \
     fi
 

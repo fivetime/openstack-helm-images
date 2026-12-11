@@ -12,7 +12,8 @@ ARG DAAS_REPO=https://github.com/fivetime/openstack-daas
 # commit makes the build reproducible and invalidates the layer by
 # itself.
 ARG DAAS_REF=f9c58b50abac6313c7129955cabc5fd8c830511c
-ARG PROFILES=""
+ARG EXTRA_PACKAGES=""
+ARG EXTRA_PYTHON_PACKAGES=""
 
 # The gateway sends a container's resolvers to zun, and zunclient checks
 # the field names locally before anything is sent -- so an attribute the
@@ -27,15 +28,23 @@ ARG PROFILES=""
 ARG ZUNCLIENT_REPO=https://github.com/fivetime/openstack-zunclient
 ARG ZUNCLIENT_REF=d4776b990c68cf72ae9477eddfb1ec8aad66d738
 
-COPY bindep.txt pydep.txt /opt/
-RUN mkdir -p /etc/image_info && \
-    uvx bindep -f /opt/bindep.txt -b -l newline daas ${PROFILES} > /etc/image_info/bindep_runtime.txt && \
-    uvx bindep -f /opt/bindep.txt -b -l newline daas build ${PROFILES} > /etc/image_info/bindep_build.txt && \
-    uvx bindep -f /opt/pydep.txt -b -l newline daas ${PROFILES} > /etc/image_info/python_packages.txt
+# Python packages installed into the venv in addition to the project.
+COPY <<EOF /etc/image_info/python_packages.txt
+pymysql
+python-memcached
+requests
+uwsgi
+websocket-client
+EOF
 
-RUN if [ -s /etc/image_info/bindep_build.txt ]; then \
+# EXTRA_PACKAGES and EXTRA_PYTHON_PACKAGES are space-separated packages
+# added to the lists above.
+RUN for p in ${EXTRA_PACKAGES}; do echo "$p" >> /etc/image_info/packages.txt; done \
+    && for p in ${EXTRA_PYTHON_PACKAGES}; do echo "$p" >> /etc/image_info/python_packages.txt; done
+
+RUN if [ -s /etc/image_info/packages.txt ]; then \
         apt-get update \
-        && DEBIAN_FRONTEND=noninteractive xargs --no-run-if-empty apt-get install -y --no-install-recommends < /etc/image_info/bindep_build.txt \
+        && DEBIAN_FRONTEND=noninteractive xargs apt-get install -y --no-install-recommends < /etc/image_info/packages.txt \
         && rm -rf /var/lib/apt/lists/*; \
     fi
 
@@ -81,9 +90,9 @@ COPY --from=build --link /var/lib/openstack /var/lib/openstack
 COPY --from=build /etc/image_info /etc/image_info
 COPY --from=build /upper-constraints.txt /
 
-RUN if [ -s /etc/image_info/bindep_runtime.txt ]; then \
+RUN if [ -s /etc/image_info/packages.txt ]; then \
         apt-get update \
-        && DEBIAN_FRONTEND=noninteractive xargs --no-run-if-empty apt-get install -y --no-install-recommends < /etc/image_info/bindep_runtime.txt \
+        && DEBIAN_FRONTEND=noninteractive xargs apt-get install -y --no-install-recommends < /etc/image_info/packages.txt \
         && rm -rf /var/lib/apt/lists/*; \
     fi
 
