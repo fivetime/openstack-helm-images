@@ -65,6 +65,18 @@ ARG_REPO_RE = re.compile(
 OSLO_DB_RE = re.compile(r"^(SQLAlchemy|oslo\.db)\b", re.MULTILINE | re.IGNORECASE)
 OSLO_MESSAGING_RE = re.compile(r"^oslo\.messaging\b", re.MULTILINE | re.IGNORECASE)
 
+# Upstream moved the package lists out of bindep.txt/pydep.txt and into each
+# Dockerfile, written with a heredoc. A Dockerfile in that form no longer
+# reads pydep.txt, so the drivers this script adds never reach it: they must
+# be in the heredoc, and check_explicit_lists() fails the run when they are
+# not.
+PYTHON_LIST_RE = re.compile(
+    r"^COPY <<EOF /etc/image_info/python_packages\.txt\n(.*?)^EOF$",
+    re.MULTILINE | re.DOTALL,
+)
+PG_DRIVERS = ("psycopg2-binary", "cryptography")
+KAFKA_DRIVERS = ("confluent-kafka",)
+
 
 def discover_services(repo_root: Path) -> list[tuple[str, list[str]]]:
     """Return (service_dir, [repo_url, ...]) tuples.
@@ -172,6 +184,43 @@ def scan_service(
     return service, needs_pg, needs_kafka
 
 
+def explicit_python_list(dockerfile: Path) -> set[str] | None:
+    """Return the heredoc python package list, or None if there is none."""
+    m = PYTHON_LIST_RE.search(
+        dockerfile.read_text(encoding="utf-8", errors="replace")
+    )
+    if m is None:
+        return None
+    return {
+        line.strip().lower()
+        for line in m.group(1).splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    }
+
+
+def check_explicit_lists(
+    repo_root: Path, pg_services: list[str], kafka_services: list[str]
+) -> list[str]:
+    """Return one message per driver missing from an explicit list."""
+    problems: list[str] = []
+    for svc in sorted(set(pg_services) | set(kafka_services)):
+        listed = explicit_python_list(repo_root / svc / "Dockerfile")
+        if listed is None:
+            continue
+        wanted: list[str] = []
+        if svc in pg_services:
+            wanted += PG_DRIVERS
+        if svc in kafka_services:
+            wanted += KAFKA_DRIVERS
+        for pkg in wanted:
+            if pkg not in listed:
+                problems.append(
+                    f"{svc}/Dockerfile: {pkg} missing from "
+                    "/etc/image_info/python_packages.txt"
+                )
+    return problems
+
+
 def emit_pydep(
     base_pydep: str,
     pg_services: list[str],
@@ -274,6 +323,17 @@ def main() -> int:
             "that the build either reflects current upstream reality or\n"
             "fails visibly.\n"
         )
+        return 1
+
+    problems = check_explicit_lists(args.repo_root, pg_services, kafka_services)
+    if problems:
+        sys.stderr.write(
+            "\nERROR: these Dockerfiles list their python packages "
+            "themselves and do not read pydep.txt; add the drivers to "
+            "the list:\n"
+        )
+        for p in problems:
+            sys.stderr.write(f"  {p}\n")
         return 1
 
     augmented = emit_pydep(base_pydep, pg_services, kafka_services, args.release)
