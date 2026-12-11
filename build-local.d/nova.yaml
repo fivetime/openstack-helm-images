@@ -73,7 +73,7 @@
             - 2026.2-alpine_3.24
           build_args:
             - NOVA_REF=8df1922926ddf949d681e10670dba7bc731701d3
-            - NOVA_KATA_REF=34fe7f79e19e890c062cbdb338c04f20e55e8bcc
+            - NOVA_KATA_REF=d7ec52c9e4670b19a76637451f0312c596730a77
             - REQUIREMENTS_REF=bab6cd8e3b9a5ac61b98aa7016c7d98b3000a8ac
 
 - job:
