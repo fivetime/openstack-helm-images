@@ -11,7 +11,7 @@ ARG DAAS_REPO=https://github.com/fivetime/openstack-daas
 # changes when the branch moves -- cannot authenticate. Naming the
 # commit makes the build reproducible and invalidates the layer by
 # itself.
-ARG DAAS_REF=1dfbbb81175a7f5a05c5e945980af71183c1a23e
+ARG DAAS_REF=a93b3b881552c7abbe952c447b089a2a1eba173c
 ARG PROFILES=""
 
 # The gateway sends a container's resolvers to zun, and zunclient checks
