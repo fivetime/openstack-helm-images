@@ -24,7 +24,7 @@
 #   - iscsi: open-iscsi/multipath-tools/targetcli —— iSCSI initiator/多路径/LIO target
 #   - 通用:  cryptsetup/util-linux/e2fsprogs/xfsprogs/parted/lsscsi/sg3_utils/nvme-cli
 #
-# 相对官方的"我方增量"：在镜像里追加三类可选驱动(generate_pydep 的意图)：
+# 相对官方的"我方增量"：在镜像里追加三类可选驱动(与 Ubuntu 镜像软件包清单里的 fork 增量对应)：
 #   1. etcd (etcd3gw)        —— tooz 协调后端，cinder-volume active/active 的 DLM。
 #   2. PostgreSQL (psycopg2-binary) —— 让 [database] connection 可用 PG。
 #   3. Kafka (confluent-kafka)      —— oslo_messaging_notifications.driver=kafka(redpanda)。

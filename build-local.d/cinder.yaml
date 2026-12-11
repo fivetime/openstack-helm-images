@@ -20,11 +20,8 @@
 #                         driver means bumping NVMEOF_DRIVER_REF in
 #                         cinder/Dockerfile.alpine.
 # These are written directly into cinder/Dockerfile.alpine as explicit pip
-# installs -- they are INDEPENDENT of the workflow's pydep "dynamic
-# substitution". (The build-services job overlays a generated pydep-<rel>.txt
-# into the context to inject drivers for the OFFICIAL ubuntu images, but our
-# Dockerfile.alpine does not COPY pydep.txt, so that overlay is a harmless
-# no-op here.) See cinder/README.alpine.md.
+# installs, independent of the python package list of the Ubuntu image in
+# cinder/Dockerfile. See cinder/README.alpine.md.
 #
 # Unlike the neutron Alpine variant (which is FROM our ovn:alpine_latest base
 # for ovs-vsctl, with a one-build-lag ordering caveat), cinder touches no

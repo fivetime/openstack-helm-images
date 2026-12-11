@@ -34,7 +34,7 @@ metadata 角色要用 `ovs-vsctl` 往本机 `br-int` 插端口（见 `neutron/RE
 
 ## 存储后端工具（对齐官方 PROFILES）
 
-官方 ubuntu 镜像用 bindep + `PROFILES="fluent lvm ceph qemu apache"` 拉运行期工具。
+官方 ubuntu 镜像把运行期工具写在 `cinder/Dockerfile` 的软件包清单里(原先由 bindep + `PROFILES="fluent lvm ceph qemu apache"` 解析)。
 本镜像用 apk 装等价物：
 
 | 后端 | apk 包 | 用途 |

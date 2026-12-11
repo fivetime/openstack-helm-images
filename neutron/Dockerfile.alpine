@@ -13,12 +13,12 @@
 #      ovs 库只靠 unbound 异步解析 DNS，一次性 OVSDB 连接拿不到结果 -> ovn_nb_connection
 #      只能写裸 IP(单 VIP -> RAFT 抖动)。补丁后可用 per-pod RAFT 成员列表(DNS)跟随
 #      leader、扛 pod 迁移。
-#   2. PostgreSQL(psycopg2-binary) + Kafka(confluent-kafka) 驱动 —— 镜像 generate_pydep
-#      的意图;让 oslo_messaging_notifications.driver=kafka(redpanda)可用。
+#   2. PostgreSQL(psycopg2-binary) + Kafka(confluent-kafka) 驱动 —— 与 Ubuntu 镜像软件包
+#      清单里的 fork 增量对应;让 oslo_messaging_notifications.driver=kafka(redpanda)可用。
 #   3. sudoers + GNU 兼容 hostname wrapper —— 补 alpine 基底相对 airshipit/base 缺的两样。
 #   4. networking-baremetal —— ironic <-> neutron 集成(ironic-neutron-agent 二进制 +
 #      baremetal / baremetal-l2vni 两个 ML2 mechanism driver)。官方 ubuntu 镜像靠
-#      PROFILES 里的 `baremetal` 经 pydep 带进来,alpine 变体不走 pydep,故显式装。
+#      python 软件包清单带上它,alpine 变体不用那份清单,故显式装。
 #   5. networking-generic-switch —— 把 VLAN 落到物理交换机端口上的 genericswitch
 #      ML2 driver(+netmiko)。没有它裸机端口只能停在 binding_failed。
 #   6. neutron-vpnaas + strongswan —— ovn-vpnaas 服务插件和 neutron-ovn-vpn-agent。
@@ -182,8 +182,8 @@ RUN apk add --no-cache krb5-libs \
 # neutron-vpnaas: the ovn-vpnaas service plugin (neutron-server) and the
 # neutron-ovn-vpn-agent the chart's daemonset_ovn_vpn_agent runs, with
 # strongSwan (swanctl/charon, and the ipsec starter that launches charon). The ubuntu image gets both
-# from the `vpn` profile (pydep/bindep); this variant does not use the
-# profiles. --no-deps for the reason given for networking-baremetal above:
+# from its package lists; this variant does not use them.
+# --no-deps for the reason given for networking-baremetal above:
 # neutron-vpnaas requires neutron, and pip would replace the git-built neutron
 # with one from PyPI; its other requirements are all installed with neutron.
 # NEUTRON_VPNAAS_REF follows NEUTRON_REF (master with master, stable with

@@ -1,8 +1,8 @@
 ---
 # Fork-only Octavia Alpine controller image. The Dockerfile installs Octavia
 # and ovn-octavia-provider from matching branches, plus PostgreSQL and Kafka
-# drivers. Those packages are explicit in Dockerfile.alpine, so the generated
-# pydep.txt overlay used by the standard Ubuntu image is intentionally unused.
+# drivers. Those packages are explicit in Dockerfile.alpine, as they are in
+# the python package list of the standard Ubuntu image.
 
 - job:
     name: build-local-octavia-alpine

@@ -7,9 +7,10 @@ ENV PATH=/var/lib/openstack/bin:$PATH
 
 # Senlin is retired upstream (opendev's master holds only a README and there
 # is no stable/2026.2); the fork carries it forward. Keep the default on the
-# fork: generate_pydep.py would otherwise fetch the requirements of the
+# fork: check_driver_packages.py would otherwise fetch the requirements of the
 # retired opendev repository for the release branch, get a 404 and fail the
-# whole build. senlin's driver packages are listed in pydep.txt by hand.
+# whole build. senlin's driver packages are written into its python package
+# list by hand.
 ARG SENLIN_REPO=https://github.com/fivetime/openstack-senlin
 # A release tag (or a commit). The repository is private, so the ref cannot
 # be watched through the API the way public forks are; naming it makes the

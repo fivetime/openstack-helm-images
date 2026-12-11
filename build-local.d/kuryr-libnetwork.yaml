@@ -1,8 +1,8 @@
 ---
 # Fork-only Kuryr-libnetwork (Docker libnetwork driver) image. Upstream openstack-helm-images has
-# no kuryr-libnetwork; we build a loci-style image from the upstream stable branch so the generated
-# pydep overlay injects psycopg2-binary and confluent-kafka automatically
-# (kuryr-libnetwork has no oslo.messaging; pydep adds nothing, which is correct).
+# no kuryr-libnetwork; we build a loci-style image from the upstream stable branch. It uses
+# neither oslo.db nor oslo.messaging, so .github/scripts/check_driver_packages.py asks no
+# database or Kafka driver of it.
 #
 # Built for 2026.2 (Python 3.14, Ubuntu 26.04) only, like zun and senlin.
 # stable/2026.2 carries no code change over stable/2026.1; what changes is

@@ -153,7 +153,7 @@ jobs:
           echo "service_merge_count=${smcount}" >> "$GITHUB_OUTPUT"
 
           # Distinct release codes that appear in the service matrix --
-          # used by the next step to decide which pydep files to generate.
+          # used by the next step to decide which releases to check.
           releases=$(python -c "import json; \
             print(','.join(sorted({r['release'] for r in json.load(open('/tmp/service.json'))})))")
           echo "releases=${releases}" >> "$GITHUB_OUTPUT"
@@ -169,46 +169,19 @@ jobs:
             python .github/scripts/format_matrix_summary.py /tmp/service.json --title Service
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Generate per-release pydep.txt
+      - name: Check the driver packages of each release
         run: |
           set -euo pipefail
-          mkdir -p /tmp/pydep
-          {
-            echo ""
-            echo "## Augmented pydep.txt"
-            echo ""
-            echo "Generated per-release driver lists (psycopg2-binary / confluent-kafka)"
-            echo "by scanning each service's upstream requirements.txt."
-            echo ""
-          } >> "$GITHUB_STEP_SUMMARY"
-
           IFS=',' read -ra releases <<<"${{ steps.gen.outputs.releases }}"
           for rel in "${releases[@]}"; do
             case "${rel}" in
               master|rolling) ref="master" ;;
               *)              ref="stable/${rel}" ;;
             esac
-            echo "::group::Generate pydep for ${rel} (ref=${ref})"
-            python .github/scripts/generate_pydep.py \
-              --release "${ref}" \
-              --output "/tmp/pydep/pydep-${rel}.txt"
+            echo "::group::Check driver packages for ${rel} (ref=${ref})"
+            python .github/scripts/check_driver_packages.py --release "${ref}"
             echo "::endgroup::"
-            {
-              echo "<details><summary><code>pydep-${rel}.txt</code> (ref ${ref})</summary>"
-              echo ""
-              echo '```'
-              tail -5 "/tmp/pydep/pydep-${rel}.txt"
-              echo '```'
-              echo "</details>"
-            } >> "$GITHUB_STEP_SUMMARY"
           done
-
-      - name: Upload pydep artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: pydep-files
-          path: /tmp/pydep/
-          retention-days: 7
 
   build-foundation:
     needs: discover
@@ -322,24 +295,6 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
-
-      - name: Download per-release pydep.txt
-        uses: actions/download-artifact@v4
-        with:
-          name: pydep-files
-          path: /tmp/pydep/
-
-      - name: Overlay generated pydep.txt for this release
-        run: |
-          set -euo pipefail
-          src="/tmp/pydep/pydep-${{ matrix.release }}.txt"
-          if [ ! -f "${src}" ]; then
-            echo "ERROR: ${src} not found -- discover step did not generate it" >&2
-            exit 1
-          fi
-          cp "${src}" pydep.txt
-          echo "Overlayed pydep.txt with generator output for ${{ matrix.release }}:"
-          tail -5 pydep.txt
 
       - name: Log in to GHCR
         uses: docker/login-action@v4

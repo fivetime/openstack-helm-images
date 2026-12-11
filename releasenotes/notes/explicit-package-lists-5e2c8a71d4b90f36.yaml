@@ -1,0 +1,24 @@
+---
+upgrade:
+  - |
+    The images list their system and python packages in their Dockerfiles,
+    as upstream does since it removed ``bindep.txt`` and ``pydep.txt``.
+    The fork's additions (``confluent-kafka``, ``cryptography``,
+    ``psycopg2-binary``, ``etcd3gw``, the osprofiler OTLP packages and
+    the rest) are in those lists, each named in a comment above the list.
+    The ``PROFILES`` build argument is gone; ``EXTRA_PACKAGES`` and
+    ``EXTRA_PYTHON_PACKAGES`` add packages to the lists.
+  - |
+    ``.github/scripts/generate_pydep.py`` is replaced by
+    ``.github/scripts/check_driver_packages.py``. It still scans each
+    service's upstream requirements at the release ref, but instead of
+    overlaying a generated ``pydep.txt`` it fails the workflow when a
+    Dockerfile's python package list lacks a driver its service needs:
+    ``psycopg2-binary`` and ``cryptography`` for ``oslo.db``,
+    ``confluent-kafka`` for ``oslo.messaging``. Local builds and workflow
+    builds now install the same packages.
+  - |
+    From upstream: the nova image installs ``multipath-tools``,
+    ``open-iscsi`` and ``sg3-utils``, and the cinder image ``sg3-utils``;
+    the neutron image installs ``python3-unbound``; the octavia image
+    includes the OVN provider driver.

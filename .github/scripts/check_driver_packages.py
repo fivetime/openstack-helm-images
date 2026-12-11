@@ -1,23 +1,30 @@
 #!/usr/bin/env python3
-"""Augment upstream pydep.txt with PostgreSQL + MySQL auth + Kafka entries.
+"""Check that each service image lists the fork's database and Kafka drivers.
 
 Each OpenStack service that uses oslo.db / SQLAlchemy needs psycopg2-binary
 to talk to PostgreSQL (alongside the bundled MySQL driver) and cryptography
 to complete MySQL 8 / Percona XtraDB caching_sha2_password authentication,
-and each service using oslo.messaging needs confluent-kafka. Rather
-than maintaining a hand-edited list, this generator scans each service's
-upstream requirements.txt at the active release ref and emits a single
-augmented pydep.txt that downstream Dockerfiles consume verbatim.
+and each service using oslo.messaging needs confluent-kafka. The images
+list their python packages in their Dockerfiles, as upstream does; this
+check scans each service's upstream requirements at the release ref and
+fails when a Dockerfile's list lacks a driver its service needs, so a new
+service or a new dependency cannot ship an image without it.
 
-Workflow integration: run before docker build. The generated file is
-written to ``--output`` (typically ``pydep.txt`` in the build context,
-overlaying the checked-in upstream copy).
+Why the drivers are needed at all: MySQL 8 and Percona XtraDB default to
+caching_sha2_password. That auth method has a fast path (server-side hash
+cache hit) which needs nothing extra, and a full path (cache miss) which
+must send the password either over TLS or RSA-encrypted. Without TLS on the
+DB connection the RSA branch runs, and PyMySQL's sha2_rsa_encrypt() raises
+  RuntimeError: 'cryptography' package is required for
+  sha256_password or caching_sha2_password auth methods
+A cache hit masks it: a service works until the server's cache entry for
+its user goes away (PXC restart, user recreated), and then every connection
+fails at once while the pods still look healthy. Without confluent-kafka
+the oslo.messaging kafka driver fails to load (DriverLoadFailure).
 
-Failure mode: fail-fast. If any service's requirements.txt cannot be
-fetched, the script exits non-zero and the build fails. The expectation
-is that the daily cron retries the next day; if opendev.org is unreachable
-long enough to matter, the wider OpenStack ecosystem is already broken
-and a single fork's image build is the smallest concern.
+Failure mode: fail-fast. If any service's requirements cannot be fetched,
+the script exits non-zero and the workflow fails before any build. The
+daily cron retries the next day.
 """
 
 from __future__ import annotations
@@ -65,11 +72,7 @@ ARG_REPO_RE = re.compile(
 OSLO_DB_RE = re.compile(r"^(SQLAlchemy|oslo\.db)\b", re.MULTILINE | re.IGNORECASE)
 OSLO_MESSAGING_RE = re.compile(r"^oslo\.messaging\b", re.MULTILINE | re.IGNORECASE)
 
-# Upstream moved the package lists out of bindep.txt/pydep.txt and into each
-# Dockerfile, written with a heredoc. A Dockerfile in that form no longer
-# reads pydep.txt, so the drivers this script adds never reach it: they must
-# be in the heredoc, and check_explicit_lists() fails the run when they are
-# not.
+# The python package list each Dockerfile writes with a heredoc.
 PYTHON_LIST_RE = re.compile(
     r"^COPY <<EOF /etc/image_info/python_packages\.txt\n(.*?)^EOF$",
     re.MULTILINE | re.DOTALL,
@@ -175,8 +178,8 @@ def scan_service(
         if OSLO_MESSAGING_RE.search(content):
             needs_kafka = True
     if not fetched_any:
-        # Every backing repo 404'd -- treat as fatal so the build fails
-        # rather than silently producing an incomplete pydep.txt.
+        # Every backing repo 404'd -- treat as fatal so the check fails
+        # rather than silently passing a service it could not scan.
         raise RuntimeError(
             f"{service}: no requirements.txt found in any backing repo "
             f"({repos}) -- last error: {last_error}"
@@ -201,11 +204,15 @@ def explicit_python_list(dockerfile: Path) -> set[str] | None:
 def check_explicit_lists(
     repo_root: Path, pg_services: list[str], kafka_services: list[str]
 ) -> list[str]:
-    """Return one message per driver missing from an explicit list."""
+    """Return one message per driver missing from a service's list."""
     problems: list[str] = []
     for svc in sorted(set(pg_services) | set(kafka_services)):
         listed = explicit_python_list(repo_root / svc / "Dockerfile")
         if listed is None:
+            problems.append(
+                f"{svc}/Dockerfile: no /etc/image_info/python_packages.txt "
+                "heredoc to check"
+            )
             continue
         wanted: list[str] = []
         if svc in pg_services:
@@ -221,64 +228,15 @@ def check_explicit_lists(
     return problems
 
 
-def emit_pydep(
-    base_pydep: str,
-    pg_services: list[str],
-    kafka_services: list[str],
-    release: str,
-) -> str:
-    out = base_pydep.rstrip() + "\n\n"
-    out += (
-        f"# === Auto-generated fork extension (generate_pydep.py) ===\n"
-        f"# Driver packages derived from requirements.txt scan against {release}.\n"
-        f"# Do not hand-edit -- regenerated each build from upstream service repos.\n"
-    )
-    if pg_services:
-        out += (
-            "psycopg2-binary  ["
-            + " ".join(sorted(pg_services))
-            + "]\n"
-        )
-        # Same population, different reason: MySQL 8 and Percona XtraDB
-        # default to caching_sha2_password. That auth method has a fast path
-        # (server-side hash cache hit) which needs nothing extra, and a full
-        # path (cache miss) which must send the password either over TLS or
-        # RSA-encrypted. Without TLS on the DB connection the RSA branch runs,
-        # and PyMySQL's sha2_rsa_encrypt() raises
-        #   RuntimeError: 'cryptography' package is required for
-        #   sha256_password or caching_sha2_password auth methods
-        # The nasty part is that a cache hit masks it: a service works until
-        # the server's cache entry for its user goes away (PXC restart, user
-        # recreated), and then every connection fails at once while the pods
-        # still look healthy. Ship it for everything that talks to a DB.
-        out += (
-            "cryptography  ["
-            + " ".join(sorted(pg_services))
-            + "]\n"
-        )
-    if kafka_services:
-        out += (
-            "confluent-kafka  ["
-            + " ".join(sorted(kafka_services))
-            + "]\n"
-        )
-    return out
-
-
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n", 1)[0])
     ap.add_argument("--repo-root", type=Path, default=Path("."))
-    ap.add_argument("--base", type=Path, default=Path("pydep.txt"),
-                    help="Path to upstream pydep.txt to augment")
     ap.add_argument("--release", required=True,
                     help="Git ref to fetch requirements.txt against "
                          "(e.g. 'stable/2026.1' or 'master')")
-    ap.add_argument("--output", type=Path, required=True,
-                    help="Where to write the augmented pydep.txt")
     ap.add_argument("--max-workers", type=int, default=8)
     args = ap.parse_args()
 
-    base_pydep = args.base.read_text(encoding="utf-8")
     services = discover_services(args.repo_root)
     if not services:
         sys.stderr.write("error: no services discovered\n")
@@ -319,28 +277,20 @@ def main() -> int:
             sys.stderr.write(f"  {svc}: {e}\n")
         sys.stderr.write(
             "\nThis is likely a transient opendev.org issue. The next daily\n"
-            "cron will retry; no fallback list is maintained on purpose so\n"
-            "that the build either reflects current upstream reality or\n"
-            "fails visibly.\n"
+            "cron will retry.\n"
         )
         return 1
 
     problems = check_explicit_lists(args.repo_root, pg_services, kafka_services)
     if problems:
-        sys.stderr.write(
-            "\nERROR: these Dockerfiles list their python packages "
-            "themselves and do not read pydep.txt; add the drivers to "
-            "the list:\n"
-        )
+        sys.stderr.write("\nERROR: add the drivers to the Dockerfile lists:\n")
         for p in problems:
             sys.stderr.write(f"  {p}\n")
         return 1
 
-    augmented = emit_pydep(base_pydep, pg_services, kafka_services, args.release)
-    args.output.write_text(augmented, encoding="utf-8")
     print(
-        f"\nWrote {args.output} ({len(pg_services)} pg, "
-        f"{len(kafka_services)} kafka)",
+        f"\nAll lists have their drivers ({len(pg_services)} pg, "
+        f"{len(kafka_services)} kafka) for {args.release}",
         file=sys.stderr,
     )
     return 0

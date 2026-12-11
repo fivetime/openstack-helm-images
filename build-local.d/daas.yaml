@@ -1,7 +1,7 @@
 ---
 # Fork-only DaaS (Docker API gateway) image. There is no upstream project;
-# it is built from the fork the same way zun is, so the generated pydep
-# overlay picks up the database driver automatically.
+# it is built from the fork the same way zun is, with its package lists in
+# daas/Dockerfile.
 
 - job:
     name: build-local-daas

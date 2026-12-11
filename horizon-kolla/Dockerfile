@@ -32,7 +32,7 @@ ARG ZUNCLIENT_REF=master
 # interface defaults to 'public', so with OPENSTACK_ENDPOINT_TYPE=internalURL
 # every lease call still hits the public endpoint and fails wherever that name
 # does not resolve. Install the fork over it; drop once the fix is upstream.
-# Path is /fivetime/, not /openstack/, so ARG_REPO_RE in generate_pydep.py
+# Path is /fivetime/, not /openstack/, so ARG_REPO_RE in check_driver_packages.py
 # does not take it for a backing service repo (same as ZUN_UI_REPO above).
 ARG BLAZAR_UI_REPO=https://github.com/fivetime/openstack-blazar-ui
 ARG BLAZAR_UI_REF=master
@@ -55,12 +55,12 @@ ARG TROVE_UI_REF=master
 # tags (pbr reports it as 0.0.1.devN), so it is pinned by commit. A SHA in
 # the RUN line is its own cache key, so it needs no ADD cache-buster the way
 # the moving branches above do.
-# Deliberately NOT named *_REPO: generate_pydep.py treats every
+# Deliberately NOT named *_REPO: check_driver_packages.py treats every
 # "ARG <X>_REPO=https://{opendev,github}.com/openstack/<proj>" as a backing
 # service repo and fetches requirements.txt from its stable/<release> branch.
 # barbican-ui has only master, so that lookup 404s and, being the sole match,
 # fails the whole build. horizon-kolla has no business in that scan anyway --
-# it consumes no pydep.txt and needs neither psycopg2 nor confluent-kafka.
+# it needs neither psycopg2 nor confluent-kafka.
 ARG BARBICAN_UI_GIT=https://opendev.org/openstack/barbican-ui
 ARG BARBICAN_UI_REF=f962e455b529580c2bb0e924a6fd39185a77ec16
 # These two are on PyPI; 18.0.0 and 20.0.0 are the 2026.1 releases.
@@ -74,7 +74,7 @@ ARG ZAQAR_UI_VERSION=20.0.0
 # build would keep serving stale code without a word. RAAS_UI_REF is in
 # PINNED_BUILD_ARGS so this default and the build-local.d pin cannot drift.
 # Same *_GIT (not *_REPO) naming as barbican-ui, for the same
-# generate_pydep.py reason.
+# check_driver_packages.py reason.
 ARG RAAS_UI_GIT=https://github.com/fivetime/openstack-raas-ui
 ARG RAAS_UI_REF=3aab9567ae54942a74b5417331c5553ededa0192
 

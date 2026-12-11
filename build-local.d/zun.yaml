@@ -1,8 +1,8 @@
 ---
 # Fork-only Zun (Container service) image. Upstream openstack-helm-images has
-# no zun; we build a loci-style image so the generated pydep overlay injects
-# psycopg2-binary and confluent-kafka automatically (zun pulls oslo.db and
-# oslo.messaging).
+# no zun; we build a loci-style image whose python package list carries
+# psycopg2-binary and confluent-kafka (zun pulls oslo.db and oslo.messaging;
+# .github/scripts/check_driver_packages.py fails the run if they go missing).
 #
 # Built for 2026.2 (Python 3.14, Ubuntu 26.04) only, like senlin. Being a
 # 2026.2 row, it builds FROM our own venv_builder (zuul_to_matrix.py
