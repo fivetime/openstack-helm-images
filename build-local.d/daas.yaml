@@ -22,4 +22,4 @@
             # Bumped per build: the repository is private, so a moving branch
             # cannot be watched from the build and the commit is what makes the
             # layer change.
-            - DAAS_REF=43f456d63b0d4b3ecafbeb0599ed2206bcb54667
+            - DAAS_REF=528ecbedfd3d31e08e125703ec0daecf158fe336
