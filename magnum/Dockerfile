@@ -42,7 +42,7 @@ ARG MAGNUM_CLUSTER_API_REPO=https://github.com/fivetime/magnum-cluster-api.git
 # Must be a tag, not a branch: build.rs feeds git describe into VERGEN_GIT_DESCRIBE,
 # which names the ClusterClass and is asserted non-empty at compile time. A shallow
 # branch clone carries no tags and the build fails there.
-ARG MAGNUM_CLUSTER_API_REF=v0.39.0-fivetime.18
+ARG MAGNUM_CLUSTER_API_REF=v0.39.0-fivetime.19
 ARG EXTRA_PACKAGES=""
 ARG EXTRA_PYTHON_PACKAGES=""
 
