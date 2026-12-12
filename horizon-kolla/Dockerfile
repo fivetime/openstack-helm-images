@@ -83,7 +83,7 @@ ARG RAAS_UI_REF=3aab9567ae54942a74b5417331c5553ededa0192
 # Private and pinned by commit for the same reasons as raas-ui above, and
 # DAAS_UI_REF is likewise in PINNED_BUILD_ARGS.
 ARG DAAS_UI_GIT=https://github.com/fivetime/openstack-daas-ui
-ARG DAAS_UI_REF=035004ff08d77973b49d409bf828b2e80b3adff9
+ARG DAAS_UI_REF=d9277f6aeaf00a134024088f0ac26150366bd523
 # senlin-dashboard and the python-senlinclient it uses: Senlin is retired
 # upstream (PyPI's last client, 3.1.0, predates osc-lib 4), so both come
 # from the private fivetime forks, pinned to release tags. A tag in the RUN
@@ -233,6 +233,12 @@ RUN --mount=type=secret,id=src_repo_token \
     # same silent-skip guard as the four above: extra_panels needs enabled/
     && ls /var/lib/kolla/venv/lib/python3*/site-packages/raas_ui/enabled/_[1-9]*.py >/dev/null \
     && ls /var/lib/kolla/venv/lib/python3*/site-packages/daas_ui/enabled/_[1-9]*.py >/dev/null \
+    # daas-ui keeps .po files only; without the compiled ones its pages are
+    # in English whatever language the user picked
+    && for po in /var/lib/kolla/venv/lib/python3.*/site-packages/daas_ui/locale/*/LC_MESSAGES/django.po; do \
+         /var/lib/kolla/venv/bin/pybabel compile -i "$po" -o "${po%.po}.mo" || exit 1; \
+       done \
+    && ls /var/lib/kolla/venv/lib/python3*/site-packages/daas_ui/locale/zh_Hans/LC_MESSAGES/django.mo \
     # and the plugin must at least compile and its enabled/ modules import.
     # A *full* import (panel, api) is deliberately NOT attempted at build
     # time: it drags in openstack_dashboard.api -> openstack_auth -> Django
