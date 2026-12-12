@@ -83,7 +83,7 @@ ARG RAAS_UI_REF=3aab9567ae54942a74b5417331c5553ededa0192
 # Private and pinned by commit for the same reasons as raas-ui above, and
 # DAAS_UI_REF is likewise in PINNED_BUILD_ARGS.
 ARG DAAS_UI_GIT=https://github.com/fivetime/openstack-daas-ui
-ARG DAAS_UI_REF=4e1991393b745d4c9818f613b0c21061357c680f
+ARG DAAS_UI_REF=73e91121b98db4445a37c60a718c3c36f6707c04
 # senlin-dashboard and the python-senlinclient it uses: Senlin is retired
 # upstream (PyPI's last client, 3.1.0, predates osc-lib 4), so both come
 # from the private fivetime forks, pinned to release tags. A tag in the RUN

@@ -26,7 +26,7 @@
             # Dockerfile's ARG default (PINNED_BUILD_ARGS enforces it).
             - RAAS_UI_REF=3aab9567ae54942a74b5417331c5553ededa0192
             # daas-ui: same rules as raas-ui (private, pinned by commit).
-            - DAAS_UI_REF=4e1991393b745d4c9818f613b0c21061357c680f
+            - DAAS_UI_REF=73e91121b98db4445a37c60a718c3c36f6707c04
         # 2026.2: kolla publishes only ubuntu-noble (Python 3.12) for Horizon,
         # no resolute. The base moves to horizon 27 and Django 5.2, so every
         # plugin added here has to be checked against Django 5.2.
@@ -48,4 +48,4 @@
             # magnum-ui master: magnumclient 5.0 list() takes keywords only
             - MAGNUM_UI_REF=1c3035bfc968c2cd26a5c556fdac5dd810e4dc1b
             - RAAS_UI_REF=3aab9567ae54942a74b5417331c5553ededa0192
-            - DAAS_UI_REF=4e1991393b745d4c9818f613b0c21061357c680f
+            - DAAS_UI_REF=73e91121b98db4445a37c60a718c3c36f6707c04
