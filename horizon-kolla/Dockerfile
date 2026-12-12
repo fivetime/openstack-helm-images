@@ -91,7 +91,7 @@ ARG DAAS_UI_REF=eb5c34c3125261ea56779795f9cbc98a31da1e0b
 # version from the tags, and the dashboard requires python-senlinclient
 # >= 1.9.0, which a forced 0.1.0 would not satisfy.
 ARG SENLIN_UI_GIT=https://github.com/fivetime/senlin-dashboard
-ARG SENLIN_UI_REF=15.0.2
+ARG SENLIN_UI_REF=15.1.0
 ARG SENLINCLIENT_GIT=https://github.com/fivetime/python-senlinclient
 ARG SENLINCLIENT_REF=4.0.0
 # karbor-dashboard and python-karborclient: Karbor is retired upstream too
