@@ -35,11 +35,14 @@ ARG MAGNUM_REF=stable/2026.1
 # failureDomain values are now really removed, pkg_resources is gone, and new
 # opt-in labels arrived (kubelet serving certificate verification, cinder CSI
 # topology and volume binding mode). The fork's additions are unchanged.
+# fivetime.18 makes auto_scaling_enabled work without cluster-wide permissions,
+# reports a resize complete only when the nodes are there, and puts cluster and
+# node group into the Nova metadata of every server (label server_metadata).
 ARG MAGNUM_CLUSTER_API_REPO=https://github.com/fivetime/magnum-cluster-api.git
 # Must be a tag, not a branch: build.rs feeds git describe into VERGEN_GIT_DESCRIBE,
 # which names the ClusterClass and is asserted non-empty at compile time. A shallow
 # branch clone carries no tags and the build fails there.
-ARG MAGNUM_CLUSTER_API_REF=v0.39.0-fivetime.17
+ARG MAGNUM_CLUSTER_API_REF=v0.39.0-fivetime.18
 ARG EXTRA_PACKAGES=""
 ARG EXTRA_PYTHON_PACKAGES=""
 
