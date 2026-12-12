@@ -63,7 +63,12 @@
           build_args:
             - "BASE_VENV_BUILDER=quay.io/airshipit/venv_builder:2026.2-ubuntu_resolute"
             - "BASE_RUNTIME=quay.io/airshipit/base:2026.2-ubuntu_resolute"
-            - "MAGNUM_REF=stable/2026.2"
+            # Build from our fork: opendev's stable/2026.2 plus sending the
+            # notifications through [oslo_messaging_notifications]
+            # transport_url, which Magnum ignores upstream.
+            # The fork carries the 23.0.0 tag: pbr takes the version from it.
+            - "MAGNUM_REPO=https://github.com/fivetime/openstack-magnum.git"
+            - "MAGNUM_REF=fivetime/stable/2026.2"
     files: &magnum_files
       - magnum/.*
       - zuul.d/magnum.yaml
