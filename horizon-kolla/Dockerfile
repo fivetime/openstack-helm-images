@@ -466,4 +466,25 @@ RUN cd "$(echo /var/lib/kolla/venv/lib/python3.*/site-packages)" \
          openstack_dashboard/dashboards/project/networks \
          openstack_dashboard/dashboards/admin/networks openstack/network/v2 \
     && rm -rf /tmp/horizon-patches
+
+# Horizon caches the HTML templates of all Angular panels as one fragment, in
+# the default cache, under a key that names no version. With a memcached shared
+# by the replicas, a pod of a new image compresses the templates of the old
+# one; and once the fragment is rewritten, the pods of the other version look
+# up a hash that their offline manifest lacks and answer 500
+# (OfflineGenerationError). Keep it in the process: each one then reads the
+# templates of its own image. Sessions stay in the shared cache. The snippet
+# sorts after the one that sets CACHES (_9998 here).
+RUN printf '%s\n' \
+         '# Template fragments belong to this image, not to the shared cache.' \
+         "CACHES = dict(CACHES, template_fragments={" \
+         "    'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'," \
+         "    'LOCATION': 'template-fragments'})" \
+         "COMPRESS_CACHE_BACKEND = 'template_fragments'" \
+         > /etc/openstack-dashboard/local_settings.d/_9999_template_fragments.py \
+    && grep -q 'template_fragments' \
+         /var/lib/kolla/venv/lib/python3*/site-packages/django/templatetags/cache.py \
+    && /var/lib/kolla/venv/bin/python3 -c "CACHES = {'default': 1}; \
+exec(open('/etc/openstack-dashboard/local_settings.d/_9999_template_fragments.py').read()); \
+assert CACHES['default'] == 1 and COMPRESS_CACHE_BACKEND in CACHES, CACHES"
 USER horizon
