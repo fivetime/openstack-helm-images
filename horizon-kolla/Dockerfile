@@ -49,7 +49,7 @@ ARG BLAZAR_UI_REF=master
 # The fork has the one branch, master: master-fivetime was merged into it
 # on 2026-10-10 (509be3a) and removed, so the two cannot drift.
 ARG TROVE_UI_REPO=https://github.com/fivetime/openstack-trove-dashboard
-ARG TROVE_UI_REF=master
+ARG TROVE_UI_REF=e7cb8c72512ac31f1f3b27b7854826e5e4c83214
 
 # barbican-ui is never published to PyPI and its master carries no release
 # tags (pbr reports it as 0.0.1.devN), so it is pinned by commit. A SHA in
