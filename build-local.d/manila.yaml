@@ -1,0 +1,28 @@
+---
+# Manila from fivetime/openstack-manila's master, which follows upstream's
+# master and carries no commits of its own. The upstream rows in
+# zuul.d/manila.yaml keep building opendev's stable branches under their own
+# tags; this row has a tag of its own so the two never push the same tag.
+#
+# MANILA_REF is a commit: a branch name in an unchanging RUN gets its layer
+# reused and builds old code. Bump it to build newer code. The base stays
+# 2026.2, the release the rest of this cloud runs.
+
+- job:
+    name: build-local-manila-fork
+    description: Build Manila from the fork's master.
+    vars:
+      container_images:
+        - context: .
+          repository: openstackhelm/manila
+          container_filename: manila/Dockerfile
+          synthesize_master: false
+          arch:
+            - linux/amd64
+          tags:
+            - 2026.2-ubuntu_resolute-fork
+          build_args:
+            - BASE_VENV_BUILDER=quay.io/airshipit/venv_builder:2026.2-ubuntu_resolute
+            - BASE_RUNTIME=quay.io/airshipit/base:2026.2-ubuntu_resolute
+            - MANILA_REPO=https://github.com/fivetime/openstack-manila
+            - MANILA_REF=6089080b40c4c8a8aa6359332d8cfa6454a92ed5

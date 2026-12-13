@@ -206,6 +206,29 @@ RUN if [ -n "${MAGNUM_UI_REF}" ]; then \
         && ls /var/lib/kolla/venv/lib/python3*/site-packages/magnum_ui/enabled/_[1-9]*.py >/dev/null; \
     fi
 
+# manila-ui ships in the kolla base, but upstream translates it into few
+# languages and leaves some text untranslatable. The fork has all the
+# languages of Horizon's menu. Empty (2026.1) keeps the kolla build.
+# --no-deps keeps the base's manilaclient; the commit is pinned. *_GIT and
+# not *_REPO for the check_driver_packages.py reason given at barbican-ui.
+ARG MANILA_UI_GIT=https://github.com/fivetime/openstack-manila-ui
+ARG MANILA_UI_REF=""
+RUN if [ -n "${MANILA_UI_REF}" ]; then \
+        /var/lib/kolla/venv/bin/pip install --no-cache-dir --no-deps --force-reinstall \
+            "manila-ui @ git+${MANILA_UI_GIT}@${MANILA_UI_REF}" \
+        && /var/lib/kolla/venv/bin/pip check \
+        # the git install leaves the catalogs uncompiled
+        && for po in /var/lib/kolla/venv/lib/python3.*/site-packages/manila_ui/locale/*/LC_MESSAGES/django.po; do \
+             /var/lib/kolla/venv/bin/pybabel compile -i "$po" -o "${po%.po}.mo" || exit 1; \
+           done \
+        # guards: the translations are the reason for this layer, and
+        # extra_panels needs enabled/ (silently skipped otherwise)
+        && grep -q '共享网络' \
+             /var/lib/kolla/venv/lib/python3*/site-packages/manila_ui/locale/zh_Hans/LC_MESSAGES/django.mo \
+        && ls /var/lib/kolla/venv/lib/python3*/site-packages/manila_ui/local/enabled/_[1-9]*.py >/dev/null \
+        && ls /var/lib/kolla/venv/lib/python3*/site-packages/manila_ui/local/local_settings.d/*.py >/dev/null; \
+    fi
+
 # The fivetime panels (raas-ui, daas-ui) go in their own layer with the
 # secret mount, kept apart from the public plugins above so a token
 # rotation or a panel bump does not invalidate their (slow,

@@ -44,7 +44,8 @@ RUN if [ -s /etc/image_info/packages.txt ]; then \
     fi
 
 RUN sed -i '/^manila===/d' /upper-constraints.txt \
-    && git clone --filter=blob:none -b ${MANILA_REF} ${MANILA_REPO} /tmp/manila \
+    && git clone --filter=blob:none ${MANILA_REPO} /tmp/manila \
+    && git -C /tmp/manila checkout -q ${MANILA_REF} \
     && uv pip install \
          --build-constraint /upper-constraints.txt \
          -c /upper-constraints.txt \
