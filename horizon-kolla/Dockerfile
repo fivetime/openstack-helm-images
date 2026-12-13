@@ -221,8 +221,11 @@ RUN if [ -n "${MANILA_UI_REF}" ]; then \
         && for po in /var/lib/kolla/venv/lib/python3.*/site-packages/manila_ui/locale/*/LC_MESSAGES/django.po; do \
              /var/lib/kolla/venv/bin/pybabel compile -i "$po" -o "${po%.po}.mo" || exit 1; \
            done \
-        # guards: the translations are the reason for this layer, and
-        # extra_panels needs enabled/ (silently skipped otherwise)
+        # guards: the translations are the reason for this layer, Django
+        # loads them only for a registered application, and extra_panels
+        # needs enabled/ (silently skipped otherwise)
+        && grep -q "^ADD_INSTALLED_APPS = \['manila_ui'\]" \
+             /var/lib/kolla/venv/lib/python3*/site-packages/manila_ui/local/enabled/_80_manila_project_add_share_panel_group.py \
         && grep -q '共享网络' \
              /var/lib/kolla/venv/lib/python3*/site-packages/manila_ui/locale/zh_Hans/LC_MESSAGES/django.mo \
         && ls /var/lib/kolla/venv/lib/python3*/site-packages/manila_ui/local/enabled/_[1-9]*.py >/dev/null \
