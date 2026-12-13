@@ -1,8 +1,8 @@
 diff --git a/neutron_vpnaas/services/vpn/device_drivers/strongswan_ipsec.py b/neutron_vpnaas/services/vpn/device_drivers/strongswan_ipsec.py
-index e3265ad80..becc6177d 100644
+index f345ab1..9f3f9af 100644
 --- a/neutron_vpnaas/services/vpn/device_drivers/strongswan_ipsec.py
 +++ b/neutron_vpnaas/services/vpn/device_drivers/strongswan_ipsec.py
-@@ -14,12 +14,14 @@
+@@ -14,10 +14,12 @@
  #    under the License.
  
  import os
@@ -10,18 +10,16 @@ index e3265ad80..becc6177d 100644
  import time
  import warnings
  
- from neutron.agent.linux import ip_lib
- from neutron.agent.linux import utils
  from neutron_lib import constants
 +from neutron_lib.plugins import utils as plugin_utils
  from neutron_lib.utils import file as file_utils
  from oslo_config import cfg
  from oslo_log import log as logging
-@@ -446,6 +448,15 @@ class SwanctlProcess(ipsec.BaseSwanProcess):
+@@ -458,6 +460,15 @@ class SwanctlProcess(ipsec.BaseSwanProcess):
          self.copy_and_overwrite(cfg.CONF.strongswan.default_config_area,
                                  self._get_config_filename('strongswan.d'))
  
-+        # The namespace wrapper mounts this directory over /etc. A charon
++        # This directory is bind-mounted over /etc for charon. A charon
 +        # built to drop privileges (--with-user/--with-group, as on Alpine)
 +        # looks its user and group up there and aborts with "invalid
 +        # uid/gid" if they are missing.
@@ -33,7 +31,7 @@ index e3265ad80..becc6177d 100644
      def _extract_and_record_connection_status(self, status_output):
          """Parse 'swanctl --list-sas' output and record the status.
  
-@@ -461,7 +472,10 @@ class SwanctlProcess(ipsec.BaseSwanProcess):
+@@ -473,7 +484,10 @@ class SwanctlProcess(ipsec.BaseSwanProcess):
              self.connection_status = {}
              return
          # Reset any status recorded in previous iterations so only the
@@ -45,7 +43,7 @@ index e3265ad80..becc6177d 100644
          self.connection_status = {}
          for line in status_output.split('\n'):
              m = self.STATUS_PATTERN.search(line)
-@@ -469,6 +483,19 @@ class SwanctlProcess(ipsec.BaseSwanProcess):
+@@ -481,6 +495,19 @@ class SwanctlProcess(ipsec.BaseSwanProcess):
                  self._record_connection_status(
                      m.group(1),
                      self.STATUS_MAP.get(m.group(2), constants.DOWN))

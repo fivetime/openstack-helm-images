@@ -285,7 +285,7 @@ RUN SP=$(PYTHONDONTWRITEBYTECODE=1 /var/lib/openstack/bin/python3 -c "import sys
 #     upper-constraints pins).
 #   neutron_vpnaas/0001-swanctl-charon-user-and-pending-status.patch -- two
 #     fixes to the swanctl driver (OvnSwanctlDriver) that VPNaaS needs here:
-#     the per-router config directory, which the namespace wrapper mounts over
+#     the per-router config directory, which is bind-mounted over
 #     /etc, gets passwd and group, as Alpine's charon drops to the ipsec user
 #     and aborts with "invalid uid/gid" without them; and a connection whose
 #     CHILD_SA comes up after the sync (swanctl initiates asynchronously) is
@@ -401,8 +401,10 @@ RUN export PYTHONDONTWRITEBYTECODE=1 \
  && python3 -c "from importlib.metadata import entry_points as e; assert 'network_metadata_stateful_ipv6' in {x.name for x in e(group='neutron.ml2.extension_drivers')}; from neutron_lib.api.definitions import network_metadata_stateful_ipv6 as d; from neutron.common.ovn import extensions as x; assert d.ALIAS in x.ML2_SUPPORTED_API_EXTENSIONS; from neutron.plugins.ml2.extensions import network_metadata_stateful_ipv6; print('network-internal-dns patch active')" \
  && vtysh --help > /dev/null && echo "vtysh from $(apk info -e -v frr) OK" \
  && python3 -c "from neutron_vpnaas.services.vpn import ovn_plugin; from neutron_vpnaas.services.vpn.service_drivers import ovn_ipsec; from neutron_vpnaas.services.vpn.device_drivers import ovn_ipsec as d; from importlib.metadata import entry_points as e; assert 'ovn-vpnaas' in {x.name for x in e(group='neutron.service_plugins')}; print('neutron-vpnaas (ovn-vpnaas) OK')" \
- && for c in neutron-ovn-vpn-agent neutron-vpn-netns-wrapper ipsec; do command -v "$c" >/dev/null || { echo "MISSING $c"; exit 1; }; done \
- && test -f /var/lib/openstack/etc/neutron/rootwrap.d/vpnaas.filters \
+ && for c in neutron-ovn-vpn-agent ipsec; do command -v "$c" >/dev/null || { echo "MISSING $c"; exit 1; }; done \
+ && { python3 -c "import importlib.util as u; assert u.find_spec('neutron_vpnaas.privileged.ipsec')" 2>/dev/null && echo "neutron-vpnaas runs IPsec through privsep" \
+      || { command -v neutron-vpn-netns-wrapper >/dev/null && test -f /var/lib/openstack/etc/neutron/rootwrap.d/vpnaas.filters; } \
+      || { echo "MISSING neutron-vpn-netns-wrapper or vpnaas.filters"; exit 1; }; } \
  && python3 -c "from neutron_fwaas.services.firewall import fwaas_plugin_v2; from neutron_fwaas.services.firewall.service_drivers.ovn import firewall_l3_driver, ovn_db_sync; from importlib.metadata import entry_points as e; assert 'firewall_v2' in {x.name for x in e(group='neutron.service_plugins')}; assert 'neutron_fwaas_nb_sync' in {x.name for x in e(group='neutron.ovn.db_sync')}; assert 'neutron-fwaas' in {x.name for x in e(group='neutron.db.alembic_migrations')}; print('neutron-fwaas (firewall_v2, OVN driver) OK')" \
  && echo "strongSwan $(ipsec --version | head -1)" \
  && echo "venv layout OK (neutron in /var/lib/openstack)"
