@@ -1,0 +1,220 @@
+From 2cc6a17a43fbd6e95f020e6d10955b063f169c8f Mon Sep 17 00:00:00 2001
+From: Kevin Allioli <kevin@stackops.ch>
+Date: Sat, 03 Oct 2026 00:40:39 +0200
+Subject: [PATCH] Return Neutron quotas under the names Horizon uses
+
+The Network tab of Identity -> Projects -> Modify Quotas rendered every
+field empty and popped up "Unable to retrieve Neutron quota information.
+invalid literal for int() with base 10: 'horizon'". Saving the form
+failed with the same message, because the workflow reads the quotas
+again while validating, so the quotas could neither be seen nor changed.
+
+Two separate things went wrong when these helpers were converted to the
+SDK in 02b3c01a2f.
+
+tenant_quota_get chained dict.pop() on the response:
+
+    return base.QuotaSet(
+        networkclient(request).get_quota(tenant_id)
+                              .to_dict().pop('location'))
+
+dict.pop() returns the value it removed, not the dict, so QuotaSet was
+built from the location object openstacksdk attaches to every resource.
+QuotaSet.__init__ iterates apiresource.items(), and location's items are
+cloud, region_name, zone and project, so the first value it tried to
+coerce to an int was the cloud name. On the reporter's deployment that
+cloud is called horizon, which is where the string in the message came
+from.
+
+Handing QuotaSet the right dict is not enough on its own. to_dict()
+returns the pluralised Python attribute names, networks and
+floating_ips, while NEUTRON_QUOTA_FIELDS, the form fields and
+tenant_quota_update all use the names the Neutron API itself uses,
+network and floatingip. get_tenant_quota_data keeps only the names it
+recognises, so none of them survived and the tab stayed empty.
+default_quota_get, which popped in the right order and never raised, was
+blank for this reason alone.
+
+Both now go through _quota_set, which asks the SDK for the original
+names and leaves out the computed location, so the pop disappears with
+it.
+
+usage/quotas.py catches a bare Exception around both calls, so the
+ValueError only ever surfaced as the generic "Unable to retrieve Neutron
+quota information." message, which is why the real cause was not visible
+in the UI.
+
+Neither helper had any unit test, which is how this reached a release.
+Both now have one, and they build a real
+openstack.network.v2.quota.Quota from the body Neutron answers with
+rather than mocking to_dict(), so they see the names the SDK actually
+produces. tenant_quota_update gets one too, pinning the names sent on
+the way out.
+
+Verified on devstack against master: the tab showed seven empty fields
+before, the seven values Neutron reports after, and a quota edited
+through the form now reaches Neutron.
+
+Closes-Bug: #2167686
+Change-Id: I363e52caa32a9e41bc38e6d22b4fc1216e93651a
+Signed-off-by: Kevin Allioli <kevin@stackops.ch>
+---
+
+diff --git a/openstack_dashboard/api/neutron.py b/openstack_dashboard/api/neutron.py
+index 1becf39..f3b844d 100644
+--- a/openstack_dashboard/api/neutron.py
++++ b/openstack_dashboard/api/neutron.py
+@@ -2075,10 +2075,23 @@
+     return new
+ 
+ 
++def _quota_set(quota):
++    """Build a QuotaSet from an SDK quota resource.
++
++    openstacksdk exposes the quota fields under pluralised Python names,
++    networks and floating_ips, while the Neutron API and the rest of Horizon
++    use network and floatingip. original_names asks the SDK for the latter,
++    which is what NEUTRON_QUOTA_FIELDS matches on. computed=False leaves out
++    the location object the SDK attaches to every resource, and ignore_none
++    keeps the set to the quotas Neutron actually answered with.
++    """
++    return base.QuotaSet(quota.to_dict(original_names=True, computed=False,
++                                       ignore_none=True))
++
++
+ @profiler.trace
+ def tenant_quota_get(request, tenant_id):
+-    return base.QuotaSet(
+-        networkclient(request).get_quota(tenant_id).to_dict().pop('location'))
++    return _quota_set(networkclient(request).get_quota(tenant_id))
+ 
+ 
+ @profiler.trace
+@@ -2096,9 +2109,7 @@
+ @profiler.trace
+ def default_quota_get(request, tenant_id=None):
+     tenant_id = tenant_id or request.user.tenant_id
+-    response = networkclient(request).get_quota_default(tenant_id).to_dict()
+-    response.pop('location')
+-    return base.QuotaSet(response)
++    return _quota_set(networkclient(request).get_quota_default(tenant_id))
+ 
+ 
+ @profiler.trace
+diff --git a/openstack_dashboard/test/unit/api/test_neutron.py b/openstack_dashboard/test/unit/api/test_neutron.py
+index 1844a19..9facbfa 100644
+--- a/openstack_dashboard/test/unit/api/test_neutron.py
++++ b/openstack_dashboard/test/unit/api/test_neutron.py
+@@ -18,6 +18,7 @@
+ import netaddr
+ from openstack import exceptions as sdk_exceptions
+ from openstack.network.v2 import port as sdk_port
++from openstack.network.v2 import quota as sdk_quota
+ from openstack.network.v2 import subnet_pool as sdk_subnet_pool
+ from openstack.network.v2 import trunk as sdk_trunk
+ from oslo_utils import uuidutils
+@@ -28,6 +29,7 @@
+ from openstack_dashboard import policy
+ from openstack_dashboard.test import helpers as test
+ from openstack_dashboard.test.test_data import neutron_data
++from openstack_dashboard.usage import quotas
+ 
+ 
+ class NeutronApiTests(test.APIMockTestCase):
+@@ -2081,6 +2083,76 @@
+             min_pckt_rt_rule['id'], qos_policy['id'])
+ 
+ 
++class NeutronApiQuotaTests(test.APIMockTestCase):
++    """The quota helpers must return quotas keyed by Neutron's own names.
++
++    Two separate things went wrong in the SDK conversion. dict.pop() returns
++    the value it removed rather than the dict, so chaining it fed QuotaSet
++    the location object, whose items are cloud, region_name, zone and
++    project. And the SDK pluralises the field names, so even once the right
++    dict was passed, nothing in it matched NEUTRON_QUOTA_FIELDS and every
++    field in the Network tab rendered empty.
++
++    These tests drive the real SDK resource rather than a mock of it, so
++    they see the names the SDK actually produces.
++    """
++
++    # The body Neutron answers GET /v2.0/quotas/<project_id> with.
++    QUOTA_BODY = {
++        'floatingip': 50,
++        'network': 100,
++        'port': 500,
++        'router': 10,
++        'security_group': 10,
++        'security_group_rule': 100,
++        'subnet': 100,
++    }
++
++    def _sdk_quota(self):
++        return sdk_quota.Quota(**self.QUOTA_BODY)
++
++    def _assert_quota_body(self, ret):
++        limits = {q.name: q.limit for q in ret}
++        for name, limit in self.QUOTA_BODY.items():
++            self.assertEqual(limit, limits[name])
++        # Every field Horizon offers in the Network tab has to be there under
++        # the name the form and the update call use.
++        self.assertEqual(set(), quotas.NEUTRON_QUOTA_FIELDS - set(limits))
++        # The location must not leak into the quota set.
++        self.assertNotIn('cloud', limits)
++        self.assertNotIn('location', limits)
++
++    @mock.patch.object(api.neutron, 'networkclient')
++    def test_tenant_quota_get_returns_the_quotas(self, mock_networkclient):
++        networkclient = mock_networkclient.return_value
++        networkclient.get_quota.return_value = self._sdk_quota()
++
++        ret = api.neutron.tenant_quota_get(self.request, 'p1')
++
++        self._assert_quota_body(ret)
++        networkclient.get_quota.assert_called_once_with('p1')
++
++    @mock.patch.object(api.neutron, 'networkclient')
++    def test_default_quota_get_returns_the_quotas(self, mock_networkclient):
++        networkclient = mock_networkclient.return_value
++        networkclient.get_quota_default.return_value = self._sdk_quota()
++
++        ret = api.neutron.default_quota_get(self.request, 'p1')
++
++        self._assert_quota_body(ret)
++        networkclient.get_quota_default.assert_called_once_with('p1')
++
++    @mock.patch.object(api.neutron, 'networkclient')
++    def test_tenant_quota_update_sends_neutron_names(self,
++                                                     mock_networkclient):
++        networkclient = mock_networkclient.return_value
++        networkclient.update_quota.return_value = self._sdk_quota()
++
++        api.neutron.tenant_quota_update(self.request, 'p1', network=7)
++
++        networkclient.update_quota.assert_called_once_with('p1', network=7)
++
++
+ class NeutronApiSecurityGroupTests(test.APIMockTestCase):
+ 
+     def setUp(self):
+diff --git a/releasenotes/notes/fix-neutron-quota-location-3230b3512f2a67f9.yaml b/releasenotes/notes/fix-neutron-quota-location-3230b3512f2a67f9.yaml
+new file mode 100644
+index 0000000..77a46bc
+--- /dev/null
++++ b/releasenotes/notes/fix-neutron-quota-location-3230b3512f2a67f9.yaml
+@@ -0,0 +1,14 @@
++---
++fixes:
++  - |
++    `Bug 2167686 <https://bugs.launchpad.net/horizon/+bug/2167686>`_:
++    the Network tab of Modify Quotas rendered every field empty, raised
++    "Unable to retrieve Neutron quota information. invalid literal for int()
++    with base 10", and could not save. Two defects were involved.
++    ``api.neutron.tenant_quota_get`` chained ``dict.pop('location')``, which
++    returns the value it removes rather than the dict, so the quota set was
++    built from the SDK location object instead of the quotas. Both quota
++    helpers also returned the pluralised names openstacksdk exposes,
++    ``networks`` and ``floating_ips``, where the rest of Horizon uses the
++    Neutron API names, ``network`` and ``floatingip``, so the values were
++    discarded as unknown.

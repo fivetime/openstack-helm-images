@@ -476,14 +476,17 @@ RUN curl -fsSL -o /tmp/horizon-fix.patch \
 # The per-network internal DNS option, until upstream changes 1013445 (horizon)
 # and 1013442 (openstacksdk) merge. openstacksdk drops the attributes it does
 # not know, so the form needs both. The same for the metadata address on stateful
-# IPv6 subnets, a fork-only option (feature/network-metadata-stateful-ipv6). A
-# patch that stops applying fails the build.
+# IPv6 subnets, a fork-only option (feature/network-metadata-stateful-ipv6).
+# 0003 is upstream change 1008545: without it the network quotas of a project
+# can be neither seen nor changed. A patch that stops applying fails the build.
 COPY horizon-kolla/patches/ /tmp/horizon-patches/
 RUN cd "$(echo /var/lib/kolla/venv/lib/python3.*/site-packages)" \
     && git apply --verbose /tmp/horizon-patches/horizon/0001-network-internal-dns.patch \
     && git apply --verbose /tmp/horizon-patches/openstacksdk/0001-network-internal-dns.patch \
     && git apply --verbose /tmp/horizon-patches/horizon/0002-network-metadata-stateful-ipv6.patch \
     && git apply --verbose /tmp/horizon-patches/openstacksdk/0002-network-metadata-stateful-ipv6.patch \
+    && git apply --verbose --exclude='releasenotes/*' /tmp/horizon-patches/horizon/0003-neutron-quota-names.patch \
+    && grep -q '^def _quota_set' openstack_dashboard/api/neutron.py \
     && grep -q internal_dns openstack_dashboard/dashboards/project/networks/workflows.py \
     && grep -q is_internal_dns_enabled openstack/network/v2/network.py \
     && grep -q metadata_stateful_ipv6 openstack_dashboard/dashboards/project/networks/workflows.py \
@@ -491,6 +494,7 @@ RUN cd "$(echo /var/lib/kolla/venv/lib/python3.*/site-packages)" \
     && /var/lib/kolla/venv/bin/python3 -m compileall -q \
          openstack_dashboard/dashboards/project/networks \
          openstack_dashboard/dashboards/admin/networks openstack/network/v2 \
+         openstack_dashboard/api \
     && rm -rf /tmp/horizon-patches
 
 # Horizon caches the HTML templates of all Angular panels as one fragment, in
