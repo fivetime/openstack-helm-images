@@ -1,6 +1,6 @@
 ---
 # Manila from fivetime/openstack-manila's master, which follows upstream's
-# master and carries no commits of its own. The upstream rows in
+# master and adds the option cephfs_nfs_cluster_export_ips. The upstream rows in
 # zuul.d/manila.yaml keep building opendev's stable branches under their own
 # tags; this row has a tag of its own so the two never push the same tag.
 #
@@ -25,4 +25,4 @@
             - BASE_VENV_BUILDER=quay.io/airshipit/venv_builder:2026.2-ubuntu_resolute
             - BASE_RUNTIME=quay.io/airshipit/base:2026.2-ubuntu_resolute
             - MANILA_REPO=https://github.com/fivetime/openstack-manila
-            - MANILA_REF=6089080b40c4c8a8aa6359332d8cfa6454a92ed5
+            - MANILA_REF=90b16c9587a9fdbf69b534067adea80fb9d2f611
