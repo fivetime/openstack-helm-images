@@ -76,7 +76,7 @@ ARG ZAQAR_UI_VERSION=20.0.0
 # Same *_GIT (not *_REPO) naming as barbican-ui, for the same
 # check_driver_packages.py reason.
 ARG RAAS_UI_GIT=https://github.com/fivetime/openstack-raas-ui
-ARG RAAS_UI_REF=3aab9567ae54942a74b5417331c5553ededa0192
+ARG RAAS_UI_REF=5f9f72db3825cbcd4fe77979218a336660b72515
 
 # daas-ui: the DaaS (Docker-as-a-Service) Horizon panels -- how a tenant
 # opens an account and gets the certificate their docker client needs.
