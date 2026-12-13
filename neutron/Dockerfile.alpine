@@ -275,9 +275,9 @@ RUN SP=$(PYTHONDONTWRITEBYTECODE=1 /var/lib/openstack/bin/python3 -c "import sys
 #     neutron-ovn-db-sync-util reads Neutron first and OVN after, and in repair
 #     mode removed from OVN what neutron-server created in between (the ACLs of
 #     a new security group rule, for one, until the next run). It now reads
-#     Neutron again before it removes something (fivetime/openstack-neutron
-#     fix/ovn-db-sync-delete-race, fivetime/openstack-fwaas
-#     fix/ovn-db-sync-new-firewall-groups).
+#     Neutron again before it removes something. LP #2192303, upstream
+#     changes 1020446 and 1020447 (neutron) and 1020448 (neutron-fwaas);
+#     drop the patches once these merge.
 #   pyroute2/0001-bridge-accept-24-bit-tunnel-ids.patch -- vlan_tunnel_info
 #     silently dropped tunnel ids (VNIs) above 4094, so the OVN agent's EVPN
 #     SVD got no VLAN-to-VNI mapping and FRR saw no L3 VNI (fivetime/pyroute2
