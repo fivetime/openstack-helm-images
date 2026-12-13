@@ -1,0 +1,18 @@
+diff --git a/neutron_fwaas/services/firewall/service_drivers/ovn/ovn_db_sync.py b/neutron_fwaas/services/firewall/service_drivers/ovn/ovn_db_sync.py
+index 49fa1cf..ab5fdf3 100644
+--- a/neutron_fwaas/services/firewall/service_drivers/ovn/ovn_db_sync.py
++++ b/neutron_fwaas/services/firewall/service_drivers/ovn/ovn_db_sync.py
+@@ -125,6 +125,13 @@ class OvnNbDbSync(db_sync_base.BaseOvnDbSynchronizer):
+         ovn_port_groups = self._get_fw_port_groups_from_ovn_db()
+         ids_to_remove = (
+             set(ovn_port_groups.keys()) - set(neutron_fwaas_groups.keys()))
++        if ids_to_remove:
++            # neutron-server may have created a firewall group after the first
++            # read. The group is committed to the Neutron DB before its Port
++            # Group is created in OVN, so a second read tells it from a stale
++            # one.
++            ids_to_remove -= (
++                self._get_fw_port_groups_from_neutron_db(ctx).keys())
+         groups_to_remove = {id: ovn_port_groups[id] for id in ids_to_remove}
+         # Sync logic is implemented in a such way that it will try to sync all
+         # Port Groups for firewall groups which exists in the Neutron DB, no
