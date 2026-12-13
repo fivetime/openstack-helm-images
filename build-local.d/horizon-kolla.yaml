@@ -48,6 +48,6 @@
             # magnum-ui master: magnumclient 5.0 list() takes keywords only
             - MAGNUM_UI_REF=1c3035bfc968c2cd26a5c556fdac5dd810e4dc1b
             # manila-ui fork master: translations for all languages
-            - MANILA_UI_REF=3ac33d983197027965833403ea221c355c94399e
+            - MANILA_UI_REF=a4c3662be42c952e33de7f5093b480af31381538
             - RAAS_UI_REF=3aab9567ae54942a74b5417331c5553ededa0192
             - DAAS_UI_REF=eb5c34c3125261ea56779795f9cbc98a31da1e0b
