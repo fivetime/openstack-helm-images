@@ -25,4 +25,4 @@
             - BASE_VENV_BUILDER=quay.io/airshipit/venv_builder:2026.2-ubuntu_resolute
             - BASE_RUNTIME=quay.io/airshipit/base:2026.2-ubuntu_resolute
             - MANILA_REPO=https://github.com/fivetime/openstack-manila
-            - MANILA_REF=90b16c9587a9fdbf69b534067adea80fb9d2f611
+            - MANILA_REF=5d5f5beb946c0cabb5dd0a7f6f56e2494a039b1a
