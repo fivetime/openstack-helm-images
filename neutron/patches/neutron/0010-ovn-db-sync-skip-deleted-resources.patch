@@ -1,0 +1,298 @@
+diff --git a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_db_sync.py b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_db_sync.py
+index 371649e0ab..15dbbf4940 100644
+--- a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_db_sync.py
++++ b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_db_sync.py
+@@ -32,6 +32,7 @@ from neutron.common.ovn import acl as acl_utils
+ from neutron.common.ovn import constants as ovn_const
+ from neutron.common.ovn import utils
+ from neutron.conf.plugins.ml2.drivers.ovn import ovn_conf
++from neutron.db import ovn_revision_numbers_db as db_rev
+ from neutron import manager
+ from neutron.objects.port_forwarding import PortForwarding
+ from neutron.objects import ports as ports_obj
+@@ -52,6 +53,10 @@ ROUTER_PORT_OWNERS = [constants.DEVICE_OWNER_ROUTER_INTF,
+                       constants.DEVICE_OWNER_ROUTER_HA_INTF,
+                       constants.DEVICE_OWNER_HA_REPLICATED_INT]
+ 
++# Raised when a resource is deleted from Neutron while it is created in OVN.
++RESOURCE_DELETED_EXCEPTIONS = (n_exc.NotFound,
++                               db_rev.StandardAttributeIDNotFound)
++
+ 
+ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
+     """Synchronizer class for NB."""
+@@ -197,6 +202,29 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
+ 
+         return self._get_new_ids(_get_router_ports, ctx, routers)
+ 
++    # NOTE: neutron-server keeps working while the databases are compared, and
++    # the Neutron database is read before the OVN one. A resource deleted in
++    # between is in what was read from Neutron but no longer in OVN, and must
++    # not be created again. Neutron deletes a resource from OVN before it
++    # commits the deletion, so reading Neutron again tells a deleted resource
++    # from a missing one.
++    def _get_existing_ids(self, getter, ctx, ids):
++        """Return the IDs that are still in the Neutron database.
++
++        :param getter: the plugin method that lists the resources.
++        :param ctx: neutron_lib.context.
++        :param ids: IDs read from Neutron but not found in OVN.
++        """
++        ids = set(ids)
++        if not ids:
++            return set()
++        existing_ids = ids & {res['id'] for res in
++                              getter(ctx, filters={'id': list(ids)})}
++        if ids - existing_ids:
++            LOG.info('Resources deleted during the sync, not creating them '
++                     'in OVN: %s', sorted(ids - existing_ids))
++        return existing_ids
++
+     def sync_port_groups(self, ctx):
+         """Sync Port Groups between neutron and NB.
+ 
+@@ -234,6 +262,13 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
+         remove_pgs.difference_update(
+             utils.ovn_port_group_name(sg_id) for sg_id in self._get_new_ids(
+                 self.core_plugin.get_security_groups, ctx, unknown_sgs))
++        existing_sgs = self._get_existing_ids(
++            self.core_plugin.get_security_groups, ctx,
++            [neutron_sgs[pg] for pg in add_pgs if pg in neutron_sgs])
++        # The drop Port Group is not a security group.
++        add_pgs = {pg for pg in add_pgs
++                   if pg not in neutron_sgs or
++                   neutron_sgs[pg] in existing_sgs}
+ 
+         if add_pgs or remove_pgs:
+             LOG.warning('Number of Port Groups to add: %d, remove: %d',
+@@ -264,7 +299,9 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
+                 for pg in add_pgs:
+                     # If it's a security group PG, add the ext id
+                     ext_ids = {ovn_const.OVN_SG_EXT_ID_KEY: neutron_sgs[pg]}
++                    # neutron-server may have created it by now.
+                     txn.add(self.ovn_nb_api.pg_add(name=pg, acls=[],
++                                                may_exist=True,
+                                                 external_ids=ext_ids))
+                     # Add the ports belonging to the SG to this port group
+                     for n_port in db_ports:
+@@ -452,6 +489,12 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
+                     neutron_default_acls.remove(na)
+                     ovn_default_acls.remove(ovn_a)
+                     break
++        # Do not add the ACLs of the rules deleted since Neutron was read.
++        existing_rules = self._get_existing_ids(
++            self.core_plugin.get_security_group_rules, ctx,
++            [acl[ovn_const.OVN_SG_RULE_EXT_ID_KEY] for acl in add_acls])
++        add_acls = [acl for acl in add_acls
++                    if acl[ovn_const.OVN_SG_RULE_EXT_ID_KEY] in existing_rules]
+         neutron_acls = add_acls + neutron_default_acls
+         ovn_acls = remove_acls + ovn_default_acls
+         num_acls_to_add = len(neutron_acls)
+@@ -510,6 +553,20 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
+                             self.sync_port_groups(ctx)
+                             one_time_pg_resync = False
+                             continue
++                        # The security group was deleted during the sync.
++                        # Leave its ACLs out and add the other ones.
++                        missing_pgs = {
++                            acla['port_group'] for acla in neutron_acls
++                            if not self.ovn_nb_api.get_port_group(
++                                acla['port_group'])}
++                        if missing_pgs:
++                            LOG.warning('Port groups %s do not exist, not '
++                                        'adding their ACLs',
++                                        sorted(missing_pgs))
++                            neutron_acls = [
++                                acla for acla in neutron_acls
++                                if acla['port_group'] not in missing_pgs]
++                            continue
+                         LOG.error('Port group exception during ACL sync '
+                                   'even after one more port group resync. '
+                                   'The caught exception is: %s', row_err)
+@@ -1031,8 +1088,13 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
+                     continue
+                 LOG.warning("Add floating IPs %s to OVN NB DB", fip['add'])
+                 for nat in fip['add']:
+-                    self._ovn_client._create_or_update_floatingip(
+-                        ctx, nat, txn=txn)
++                    try:
++                        self._ovn_client._create_or_update_floatingip(
++                            ctx, nat, txn=txn)
++                    except n_exc.NotFound:
++                        LOG.warning("Floating IP %s was deleted during the "
++                                    "sync, not adding it to OVN NB DB",
++                                    nat['id'])
+ 
+     def _add_pfs_update_txn(self, ctx, txn, update_pfs_list):
+         for pf in update_pfs_list:
+@@ -1179,6 +1241,29 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
+                 update['del'] = [fip_id for fip_id in update['del']
+                                  if fip_id not in db_fip_ids]
+ 
++    def _create_router_ports(self, ctx, db_routers, db_router_ports):
++        """Create in OVN the router ports that are only in Neutron."""
++        existing_router_ports = self._get_existing_ids(
++            self.core_plugin.get_ports, ctx, db_router_ports)
++        for rp_id, rrport in db_router_ports.items():
++            if rp_id not in existing_router_ports:
++                continue
++            LOG.warning("Router Port found in Neutron but not in OVN NB "
++                        "DB, router port_id=%s", rrport['id'])
++            if self.mode != n_lib_ovn_const.OVN_DB_SYNC_MODE_REPAIR:
++                continue
++            LOG.warning("Creating the router port %s in OVN NB DB",
++                        rrport['id'])
++            router = db_routers[rrport['device_id']]
++            try:
++                self._ovn_client._create_lrouter_port(ctx, router, rrport)
++            except RuntimeError:
++                LOG.warning("Create router port in OVN NB DB "
++                            "failed for router port %s", rrport['id'])
++            except RESOURCE_DELETED_EXCEPTIONS as exc:
++                LOG.warning("Router port %s was deleted while it was "
++                            "created in OVN NB DB: %s", rrport['id'], exc)
++
+     def sync_routers_and_rports(self, ctx):
+         """Sync Routers between neutron and NB.
+ 
+@@ -1298,8 +1383,11 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
+             update_pfs_list)
+ 
+         lrouters_names = {lr['name'] for lr in lrouters}
++        existing_routers = self._get_existing_ids(
++            self.l3_plugin.get_routers, ctx,
++            set(db_routers) - lrouters_names)
+         for r_id, router in db_routers.items():
+-            if r_id in lrouters_names:
++            if r_id in lrouters_names or r_id not in existing_routers:
+                 continue
+             LOG.warning("Router found in Neutron but not in "
+                         "OVN NB DB, router id=%s", router['id'])
+@@ -1312,6 +1400,10 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
+             except RuntimeError:
+                 LOG.warning("Create router in OVN NB DB failed for router %s",
+                             router['id'])
++            except RESOURCE_DELETED_EXCEPTIONS as exc:
++                LOG.warning("Router %s was deleted while it was created in "
++                            "OVN NB DB: %s", router['id'], exc)
++                continue
+             if 'routes' in router:
+                 update_sroutes_list.append(
+                     {'id': router['id'], 'add': router['routes'], 'del': []})
+@@ -1339,19 +1431,7 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
+                      'add': list(add_fip_pfs),
+                      'del': []})
+ 
+-        for rp_id, rrport in db_router_ports.items():
+-            LOG.warning("Router Port found in Neutron but not in OVN NB "
+-                        "DB, router port_id=%s", rrport['id'])
+-            if self.mode != n_lib_ovn_const.OVN_DB_SYNC_MODE_REPAIR:
+-                continue
+-            LOG.warning("Creating the router port %s in OVN NB DB",
+-                        rrport['id'])
+-            router = db_routers[rrport['device_id']]
+-            try:
+-                self._ovn_client._create_lrouter_port(ctx, router, rrport)
+-            except RuntimeError:
+-                LOG.warning("Create router port in OVN NB DB "
+-                            "failed for router port %s", rrport['id'])
++        self._create_router_ports(ctx, db_routers, db_router_ports)
+ 
+         for rport in update_lrport_list:
+             LOG.warning("Router Port port_id=%s needs to be updated in OVN NB "
+@@ -1550,6 +1630,11 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
+                         LOG.error('Could not allocate IP address for '
+                                   'metadata port in network %s', net['id'])
+                         continue
++                    except RESOURCE_DELETED_EXCEPTIONS as exc:
++                        LOG.warning('Network %s was deleted while its '
++                                    'metadata port was created: %s',
++                                    net['id'], exc)
++                        continue
+             else:
+                 # Delete all but one DHCP ports. Only one is needed for
+                 # metadata.
+@@ -1570,7 +1655,12 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
+                         LOG.warning('Creating metadata port %s for network '
+                                     '%s in OVN NB DB',
+                                     port['id'], net['id'])
+-                        self._create_port_in_ovn(ctx, port)
++                        try:
++                            self._create_port_in_ovn(ctx, port)
++                        except RESOURCE_DELETED_EXCEPTIONS as exc:
++                            LOG.warning('Metadata port %s was deleted while '
++                                        'it was created in OVN NB DB: %s',
++                                        port['id'], exc)
+                     db_ports.pop(port['id'])
+                 else:
+                     self._sync_metadata_port_mtu(net, port)
+@@ -1583,6 +1673,9 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
+                 except n_exc.IpAddressGenerationFailure:
+                     LOG.error('Could not allocate IP address for '
+                               'metadata port in network %s', net['id'])
++                except RESOURCE_DELETED_EXCEPTIONS as exc:
++                    LOG.warning('Network %s was deleted while its metadata '
++                                'port was updated: %s', net['id'], exc)
+         LOG.debug('OVN-NB Sync metadata ports completed')
+ 
+     def _sync_metadata_port_mtu(self, net, port):
+@@ -1696,7 +1789,12 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
+             ovn_all_dhcp_options['ports_v4'].pop(port_id, None)
+             ovn_all_dhcp_options['ports_v6'].pop(port_id, None)
+ 
++        existing_networks = self._get_existing_ids(
++            self.core_plugin.get_networks, ctx,
++            [network['id'] for network in db_networks.values()])
+         for network in db_networks.values():
++            if network['id'] not in existing_networks:
++                continue
+             LOG.warning("Network found in Neutron but not in "
+                         "OVN NB DB, network_id=%s", network['id'])
+             if self.mode == n_lib_ovn_const.OVN_DB_SYNC_MODE_REPAIR:
+@@ -1711,13 +1809,21 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
+                     LOG.warning("No more IP addresses available during "
+                                 "implicit port creation while creating "
+                                 "network %s", network['id'])
++                except RESOURCE_DELETED_EXCEPTIONS as exc:
++                    LOG.warning("Network %s was deleted while it was "
++                                "created in OVN NB DB: %s",
++                                network['id'], exc)
+ 
+         self._sync_metadata_ports(ctx, db_ports)
+ 
+         self._sync_subnet_dhcp_options(
+             ctx, db_network_cache, ovn_all_dhcp_options['subnets'])
+ 
++        existing_ports = self._get_existing_ids(
++            self.core_plugin.get_ports, ctx, db_ports)
+         for port_id, port in db_ports.items():
++            if port_id not in existing_ports:
++                continue
+             LOG.warning("Port found in Neutron but not in OVN NB "
+                         "DB, port_id=%s", port['id'])
+             if self.mode == n_lib_ovn_const.OVN_DB_SYNC_MODE_REPAIR:
+@@ -1738,6 +1844,9 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
+                 except RuntimeError:
+                     LOG.warning("Create port in OVN NB DB failed for"
+                                 " port %s", port['id'])
++                except RESOURCE_DELETED_EXCEPTIONS as exc:
++                    LOG.warning("Port %s was deleted while it was created "
++                                "in OVN NB DB: %s", port['id'], exc)
+ 
+         with self.ovn_nb_api.transaction(check_error=True) as txn:
+             for lswitch in del_lswitchs_list:
+@@ -2025,7 +2134,13 @@ class OvnSbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
+         ctx = context.get_admin_context()
+         self.sync_hostname_and_physical_networks(ctx)
+         if utils.is_ovn_l3(self.l3_plugin):
+-            self.l3_plugin.schedule_unhosted_gateways()
++            try:
++                self.l3_plugin.schedule_unhosted_gateways()
++            except idlutils.RowNotFound as exc:
++                # A gateway port was deleted while it was scheduled; the
++                # other ones are scheduled in the next run.
++                LOG.warning('Scheduling of the unhosted gateways stopped, a '
++                            'row was deleted meanwhile: %s', exc)
+ 
+         LOG.debug("OVN-Southbound DB sync process completed @ %s",
+                   str(datetime.now()))
