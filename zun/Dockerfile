@@ -30,11 +30,17 @@ ARG EXTRA_PACKAGES=""
 ARG EXTRA_PYTHON_PACKAGES=""
 
 # System packages, installed in both the build and the runtime stage.
+# iproute2, iptables and nftables: zun-cni-daemon sets up the capsules'
+# storage links with them (zun.cni.binding.storage_link) -- without them
+# no capsule with a share could start.
 COPY <<EOF /etc/image_info/packages.txt
 ceph-common
 containerd
 e2fsprogs
+iproute2
+iptables
 nfs-common
+nftables
 openvswitch-switch
 pciutils
 EOF
