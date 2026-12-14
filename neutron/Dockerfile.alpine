@@ -285,7 +285,8 @@ RUN SP=$(PYTHONDONTWRITEBYTECODE=1 /var/lib/openstack/bin/python3 -c "import sys
 #     unhandled error when a port, a network, a router or a floating IP was.
 #     It now reads Neutron again before it creates something and skips what
 #     is gone. Applies on top of 0009 (fivetime/openstack-neutron
-#     prod/ovn-db-sync-stacked; upstream changes pending).
+#     prod/ovn-db-sync-stacked). Upstream changes 1020476 and 1020477; drop
+#     the patch once these merge.
 #   pyroute2/0001-bridge-accept-24-bit-tunnel-ids.patch -- vlan_tunnel_info
 #     silently dropped tunnel ids (VNIs) above 4094, so the OVN agent's EVPN
 #     SVD got no VLAN-to-VNI mapping and FRR saw no L3 VNI (fivetime/pyroute2
