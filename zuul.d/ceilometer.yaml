@@ -85,15 +85,19 @@
           build_args:
             - "BASE_VENV_BUILDER=quay.io/airshipit/venv_builder:2026.2-ubuntu_resolute"
             - "BASE_RUNTIME=quay.io/airshipit/base:2026.2-ubuntu_resolute"
-            # The fork's fivetime/stable/2026.2: upstream stable/2026.2 plus
-            # the Cinder SDK fix (cinder_client passed oslo_conf, the SDK then
-            # wants a [cinder] option group ceilometer never registers, and
-            # block-storage was disabled: every Cinder pollster failed).
+            # The fork's master: upstream master plus what the deployment
+            # runs and upstream does not have (the Zun and kubezoo meters,
+            # the Kata and Incus inspectors, resources started and ended at
+            # the time of their event). It replaced fivetime/stable/2026.2
+            # on 2026-12-15, when the fork's master took those commits. It
+            # still resolves against the 2026.2 upper-constraints, which
+            # already carry what master asks for (jsonpath-ng 1.8.0,
+            # prometheus_client 0.26.0).
             # The ref URL is GitHub's, as CEILOMETER_REF_URL defaults to
             # opendev's API for the branch.
             - "CEILOMETER_REPO=https://github.com/fivetime/openstack-ceilometer.git"
-            - "CEILOMETER_REF=fivetime/stable/2026.2"
-            - "CEILOMETER_REF_URL=https://api.github.com/repos/fivetime/openstack-ceilometer/git/refs/heads/fivetime/stable/2026.2"
+            - "CEILOMETER_REF=master"
+            - "CEILOMETER_REF_URL=https://api.github.com/repos/fivetime/openstack-ceilometer/git/refs/heads/master"
             # fivetime/cotyledon fix/default-fork-start-method, see the
             # cotyledon note in ceilometer/Dockerfile.
             - "COTYLEDON_REF=e76637295655dc9b4561bdd2cafc677135e9bd3f"
