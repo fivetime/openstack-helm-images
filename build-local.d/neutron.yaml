@@ -76,7 +76,9 @@
             - master-alpine_3.24
           build_args:
             - NEUTRON_REF=master
-            # neutron-vpnaas from the same branch as neutron.
+            # neutron-vpnaas from the fork's master: upstream master plus the
+            # swanctl driver fixes that are not merged yet (see the Dockerfile).
+            - NEUTRON_VPNAAS_REPO=https://github.com/fivetime/openstack-vpnaas.git
             - NEUTRON_VPNAAS_REF=master
             - NEUTRON_FWAAS_REF=master
             - CONSTRAINTS=https://opendev.org/openstack/requirements/raw/branch/master/upper-constraints.txt

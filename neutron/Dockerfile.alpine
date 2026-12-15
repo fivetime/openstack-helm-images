@@ -188,6 +188,20 @@ RUN apk add --no-cache krb5-libs \
 # with one from PyPI; its other requirements are all installed with neutron.
 # NEUTRON_VPNAAS_REF follows NEUTRON_REF (master with master, stable with
 # stable): the plugin imports neutron's internals.
+# The master image is built from the fork's master instead
+# (build-local.d/neutron.yaml): upstream master plus three fixes of the swanctl
+# driver (OvnSwanctlDriver) that are not merged yet. They used to be the image
+# patch neutron_vpnaas/0001; go back to opendev when they merge.
+#   1019132 -- the per-router config directory, which is bind-mounted over
+#     /etc, gets passwd and group, as Alpine's charon drops to the ipsec user
+#     and aborts with "invalid uid/gid" without them.
+#   1019133 -- a connection whose CHILD_SA comes up after the sync (swanctl
+#     initiates asynchronously) is reported with updated_pending_status, so it
+#     leaves PENDING_CREATE.
+#   1020699 -- the daemon of a VPN service is also stopped when it reports no
+#     connection (peer unreachable or deleted first); it used to keep running
+#     until the agent pod restarted.
+# The stable images have no swanctl driver and take upstream as it is.
 ARG NEUTRON_VPNAAS_REPO=https://opendev.org/openstack/neutron-vpnaas
 ARG NEUTRON_VPNAAS_REF=stable/2026.1
 RUN apk add --no-cache strongswan \
@@ -292,19 +306,6 @@ RUN SP=$(PYTHONDONTWRITEBYTECODE=1 /var/lib/openstack/bin/python3 -c "import sys
 #     SVD got no VLAN-to-VNI mapping and FRR saw no L3 VNI (fivetime/pyroute2
 #     fix-vlan-tunnel-id-range; this is its backport to 0.8.1, the version
 #     upper-constraints pins).
-#   neutron_vpnaas/0001-swanctl-charon-user-and-pending-status.patch -- two
-#     fixes to the swanctl driver (OvnSwanctlDriver) that VPNaaS needs here:
-#     the per-router config directory, which is bind-mounted over
-#     /etc, gets passwd and group, as Alpine's charon drops to the ipsec user
-#     and aborts with "invalid uid/gid" without them; and a connection whose
-#     CHILD_SA comes up after the sync (swanctl initiates asynchronously) is
-#     reported with updated_pending_status, so it leaves PENDING_CREATE
-#     (and the flag Process.update() sets is no longer lost when the status
-#     is parsed again before it is reported).
-#     Upstream changes 1019132 and 1019133 (topic swanctl-fixes; fork
-#     fivetime/openstack-neutron-vpnaas fix/swanctl-pending-status), the
-#     driver file only; drop when they merge. Applied only where the swanctl driver
-#     exists (master; stable/2026.2 does not have it).
 # A patch that stops applying fails the build on purpose: upstream has changed
 # the code, so the patch has to be rebased (or dropped once merged). A patch
 # whose fix merged upstream can still apply at an offset and duplicate the
@@ -313,7 +314,6 @@ RUN SP=$(PYTHONDONTWRITEBYTECODE=1 /var/lib/openstack/bin/python3 -c "import sys
 COPY neutron/patches/neutron/ /tmp/patches/neutron/
 COPY neutron/patches/pyroute2/ /tmp/patches/pyroute2/
 COPY neutron/patches/neutron_lib/ /tmp/patches/neutron_lib/
-COPY neutron/patches/neutron_vpnaas/ /tmp/patches/neutron_vpnaas/
 COPY neutron/patches/neutron_fwaas/ /tmp/patches/neutron_fwaas/
 
 # vtysh, which the OVN agent's ovn-evpn extension runs (through privsep)
@@ -329,9 +329,6 @@ RUN apk add --no-cache --virtual .patch-deps patch \
  && SP=$(PYTHONDONTWRITEBYTECODE=1 /var/lib/openstack/bin/python3 -c "import sysconfig; print(sysconfig.get_paths()['purelib'])") \
  && for p in /tmp/patches/*/*.patch; do \
         project=${p%/*}; project=${project##*/}; \
-        if [ "${project}" = neutron_vpnaas ] && ! grep -q 'class SwanctlProcess' "${SP}/neutron_vpnaas/services/vpn/device_drivers/strongswan_ipsec.py"; then \
-            echo "skipping ${project}/${p##*/}: no swanctl driver"; continue; \
-        fi; \
         echo "applying ${project}/${p##*/}"; \
         patch -p1 -d "${SP}" < "${p}" || exit 1; \
         echo "${project} patch ${p##*/}" >> /etc/image_info/patches.txt; \
@@ -414,6 +411,7 @@ RUN export PYTHONDONTWRITEBYTECODE=1 \
  && { python3 -c "import importlib.util as u; assert u.find_spec('neutron_vpnaas.privileged.ipsec')" 2>/dev/null && echo "neutron-vpnaas runs IPsec through privsep" \
       || { command -v neutron-vpn-netns-wrapper >/dev/null && test -f /var/lib/openstack/etc/neutron/rootwrap.d/vpnaas.filters; } \
       || { echo "MISSING neutron-vpn-netns-wrapper or vpnaas.filters"; exit 1; }; } \
+ && python3 -c "import inspect; from neutron_vpnaas.services.vpn.device_drivers import ipsec as i, strongswan_ipsec as s; p = getattr(s, 'SwanctlProcess', None); ok = p is None or ('passwd' in inspect.getsource(p.ensure_configs) and 'in_pending_status' in inspect.getsource(p._extract_and_record_connection_status) and 'isdir(self.config_dir)' in inspect.getsource(i.BaseSwanProcess.disable)); assert ok, 'swanctl driver without the fork fixes'; print('swanctl driver fixes present' if p else 'no swanctl driver')" \
  && python3 -c "from neutron_fwaas.services.firewall import fwaas_plugin_v2; from neutron_fwaas.services.firewall.service_drivers.ovn import firewall_l3_driver, ovn_db_sync; from importlib.metadata import entry_points as e; assert 'firewall_v2' in {x.name for x in e(group='neutron.service_plugins')}; assert 'neutron_fwaas_nb_sync' in {x.name for x in e(group='neutron.ovn.db_sync')}; assert 'neutron-fwaas' in {x.name for x in e(group='neutron.db.alembic_migrations')}; print('neutron-fwaas (firewall_v2, OVN driver) OK')" \
  && echo "strongSwan $(ipsec --version | head -1)" \
  && echo "venv layout OK (neutron in /var/lib/openstack)"
