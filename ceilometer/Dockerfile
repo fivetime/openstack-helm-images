@@ -81,7 +81,16 @@ ADD https://api.github.com/repos/fivetime/python-gnocchiclient/git/refs/heads/${
 # every positional argument 0.36 had, so the release cells are unaffected
 # (2025.2 does not depend on awscurl at all, and 2026.2 is on 0.44 already,
 # which makes this a no-op for both).
+#
+# CONSTRAINT_OVERRIDES is a comma-separated list of name===version pins that
+# replace the ones in the release's constraints. A name the constraints do not
+# carry fails the build, so a typo cannot leave the old version in place.
+ARG CONSTRAINT_OVERRIDES=""
 RUN sed -i '/^ceilometer===/d;s|^awscurl===.*|awscurl===0.44|' /upper-constraints.txt \
+    && for c in $(echo "${CONSTRAINT_OVERRIDES}" | tr , " "); do \
+         grep -q "^${c%%===*}===" /upper-constraints.txt || exit 1; \
+         sed -i "s|^${c%%===*}===.*|${c}|" /upper-constraints.txt; \
+       done \
     && git clone --filter=blob:none -b ${CEILOMETER_REF} ${CEILOMETER_REPO} /tmp/ceilometer \
     && uv pip install \
          --build-constraint /upper-constraints.txt \

@@ -101,6 +101,14 @@
             # fivetime/cotyledon fix/default-fork-start-method, see the
             # cotyledon note in ceilometer/Dockerfile.
             - "COTYLEDON_REF=e76637295655dc9b4561bdd2cafc677135e9bd3f"
+            # openstacksdk before 4.20.1 never frees a Connection that is not
+            # closed (it registers an atexit handler per object), and the
+            # polling agent makes a new one every cycle, so its memory grew
+            # until the limit. 4.26.0 is the current release; it needs
+            # keystoneauth1 >= 5.19 and cryptography >= 50, which the 2026.2
+            # constraints are below. All three are the versions the master
+            # constraints pin.
+            - "CONSTRAINT_OVERRIDES=openstacksdk===4.26.0,keystoneauth1===5.20.0,cryptography===51.0.1"
     files: &ceilometer_files
       - ceilometer/.*
       - zuul.d/ceilometer.yaml
