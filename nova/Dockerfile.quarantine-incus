@@ -1,0 +1,51 @@
+# syntax=docker/dockerfile:1
+# The controller and host agent that return rebooted Incus computes to service
+# (nova-quarantine), with the plugin of nova-incus-driver. The base provides
+# the rados client and the Nova and driver modules that the ID-map registry
+# tool imports; it need not be the digest the Nova release runs.
+ARG NOVA_INCUS_IMAGE=ghcr.io/fivetime/openstackhelm/nova-incus@sha256:cd8de3b38e518e152c3d03d8998b2ae77419a0a726ced4dee385ce12e32fa705
+FROM ${NOVA_INCUS_IMAGE} AS source
+
+ARG NOVA_QUARANTINE_REPO=https://github.com/fivetime/nova-quarantine.git
+ARG NOVA_QUARANTINE_REF=f86d63e28aaac57344f999346d3169f9f086ea2e
+ARG NOVA_INCUS_REPO=https://github.com/fivetime/nova-incus-driver.git
+ARG NOVA_INCUS_REF=801892a3b9beba3ec263a0b5466df4d287fd1bc7
+
+USER root
+# Both repositories are private; see Dockerfile.incus.
+RUN --mount=type=secret,id=src_repo_token \
+    apk add --no-cache git \
+ && if [ -s /run/secrets/src_repo_token ]; then \
+        token="$(cat /run/secrets/src_repo_token)"; \
+        git config --global \
+          url."https://x-access-token:${token}@github.com/".insteadOf \
+          "https://github.com/"; \
+    fi \
+ && fetch() { \
+        git init -q "$1" \
+        && git -C "$1" fetch -q --depth=1 "$2" "$3" \
+        && git -C "$1" checkout -q --detach FETCH_HEAD; \
+    } \
+ && fetch /src/core "${NOVA_QUARANTINE_REPO}" "${NOVA_QUARANTINE_REF}" \
+ && fetch /src/driver "${NOVA_INCUS_REPO}" "${NOVA_INCUS_REF}" \
+ && rm -f /root/.gitconfig \
+ && mkdir -p /out/opt/nova-quarantine /out/usr/local/sbin /out/etc/image_info \
+ && cp -r /src/core/nova_quarantine /src/driver/tools/incus_quarantine.py \
+        /src/driver/tools/openstack-incus-idmap-registry.py \
+        /out/opt/nova-quarantine/ \
+ && install -m 0755 /src/driver/tools/openstack-incus-compute-admission \
+        /out/usr/local/sbin/ \
+ && { git -C /src/core log --oneline -1; git -C /src/driver log --oneline -1; } \
+        > /out/etc/image_info/quarantine.txt
+
+FROM ${NOVA_INCUS_IMAGE}
+
+USER root
+RUN python -m pip install --no-cache-dir -c /upper-constraints.txt \
+        python-openstackclient python-masakariclient \
+ && find /var/lib/openstack -type d -name __pycache__ -prune -exec rm -rf {} +
+COPY --from=source /out/ /
+ENV PYTHONPATH=/opt/nova-quarantine PYTHONDONTWRITEBYTECODE=1
+RUN python -c "import nova_quarantine.agent, nova_quarantine.cluster, nova_quarantine.plugin as p; assert p.load({'DRIVER': 'incus_quarantine:Incus'}).name == 'incus'" \
+ && python /opt/nova-quarantine/openstack-incus-idmap-registry.py --help >/dev/null \
+ && openstack notification list --help >/dev/null
