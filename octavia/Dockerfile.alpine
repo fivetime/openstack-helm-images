@@ -62,14 +62,20 @@ RUN --mount=type=secret,id=src_repo_token \
 # bash is for the chart's job scripts: db-sync and the other jobs are
 # #!/bin/bash, and Alpine has only busybox ash. The services themselves
 # do not need it.
+# openvswitch-libs/-dev: python ovs is an sdist that builds its C JSON
+# parser, ovs._json, only if libopenvswitch is there, and otherwise falls
+# back to its pure Python one without a word. Every provider process keeps
+# a copy of the OVN databases and parses them on each start: with 100,000
+# load balancers the NB took 680 s on the Python parser and 418 s on the C
+# one; the parser alone is about 12 times faster.
 RUN apk add --no-cache \
         python3 bash \
-        libffi libpq librdkafka \
+        libffi libpq librdkafka openvswitch-libs \
  && apk add --no-cache --virtual .build-deps \
         py3-virtualenv \
         git build-base python3-dev \
         libffi-dev openssl-dev \
-        postgresql-dev librdkafka-dev \
+        postgresql-dev librdkafka-dev openvswitch-dev \
         linux-headers cargo rust \
  && virtualenv /var/lib/openstack \
  && wget -qO /tmp/upper-constraints.txt "${CONSTRAINTS}" \
@@ -89,7 +95,7 @@ RUN apk add --no-cache \
  && git clone --filter=blob:none -b "${OVN_PROVIDER_REF}" \
         "${OVN_PROVIDER_REPO}" /tmp/ovn-octavia-provider \
  && /var/lib/openstack/bin/pip install --no-cache-dir \
-        -c /tmp/upper-constraints.txt \
+        -c /tmp/upper-constraints.txt --no-binary ovs \
         uwsgi PyMySQL python-memcached redis \
         ${octavia_lib_src} /tmp/octavia /tmp/ovn-octavia-provider \
  && /var/lib/openstack/bin/pip install --no-cache-dir \
@@ -160,6 +166,7 @@ RUN export PYTHONDONTWRITEBYTECODE=1 \
  && python3 -c "import psycopg2, confluent_kafka, pymysql; print('db+kafka drivers OK')" \
  && python3 -c "import redis, redis.sentinel; print('taskflow jobboard redis client OK')" \
  && python3 -c "import ovs.dns_resolve as d; assert getattr(d, '_ovnic_dns_patched', False); print('OVSDB DNS patch active')" \
+ && python3 -c "import ovs.json as j; assert j.PARSER == j.PARSER_C, 'ovs without its C JSON parser'; print('ovs C JSON parser OK')" \
  && if [ -n "${OCTAVIA_LIB_REF}" ]; then \
         python3 -c "from octavia_lib.common import constants as c; assert 'REDIRECT_SCHEME' in c.SUPPORTED_L7POLICY_ACTIONS, 'octavia-lib without REDIRECT_SCHEME'; print('REDIRECT_SCHEME OK')"; \
     fi \
