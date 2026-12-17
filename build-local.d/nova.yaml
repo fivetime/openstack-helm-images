@@ -69,7 +69,7 @@
           tags:
             - 2026.2-alpine_3.24
           build_args:
-            - NOVA_INCUS_REF=d094801f9784526355054f37e4ffcaea5195c40b
+            - NOVA_INCUS_REF=58235edccd581ded056918f8e6919f944f07bb4c
 
 # Nova compute image for the Kata Containers driver (openstack-nova-kata,
 # ADR-056), and the host bundle its nodes install. Both are pinned together:
