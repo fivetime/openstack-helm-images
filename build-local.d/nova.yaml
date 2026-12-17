@@ -71,6 +71,23 @@
           build_args:
             - NOVA_INCUS_REF=6eb341ef57afbf717b1fcbb66a852b63ee77fb54
 
+# Replaces nova-incus-admission once production has changed over.
+- job:
+    name: build-local-nova-quarantine-incus
+    description: Build the controller and agent that return Incus computes to service.
+    vars:
+      container_images:
+        - context: nova
+          repository: openstackhelm/nova-quarantine-incus
+          container_filename: Dockerfile.quarantine-incus
+          arch:
+            - linux/amd64
+          tags:
+            - 2026.2-alpine_3.24
+          build_args:
+            - NOVA_QUARANTINE_REF=f86d63e28aaac57344f999346d3169f9f086ea2e
+            - NOVA_INCUS_REF=801892a3b9beba3ec263a0b5466df4d287fd1bc7
+
 # Nova compute image for the Kata Containers driver (openstack-nova-kata,
 # ADR-056), and the host bundle its nodes install. Both are pinned together:
 # driver, gateway, snapshotter and shim are one unit.
