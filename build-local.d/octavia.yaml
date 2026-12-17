@@ -45,6 +45,7 @@
           build_args:
             - ALPINE_VERSION=3.24
             - CONFLUENT_KAFKA_SERIES=2.14
+            - OVS_C_JSON=required
             - OCTAVIA_REF=stable/2026.2
             - OVN_PROVIDER_REPO=https://github.com/fivetime/ovn-octavia-provider
             - OVN_PROVIDER_REF=master
@@ -72,6 +73,7 @@
           build_args:
             - ALPINE_VERSION=3.24
             - CONFLUENT_KAFKA_SERIES=2.14
+            - OVS_C_JSON=required
             - OCTAVIA_REPO=https://github.com/fivetime/openstack-octavia
             - OCTAVIA_REF=master
             - OCTAVIA_LIB_REPO=https://github.com/fivetime/openstack-octavia-lib

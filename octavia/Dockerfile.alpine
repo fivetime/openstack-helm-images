@@ -33,6 +33,10 @@ ARG INCUS_PROVIDER_VERSION=0.1.0
 # confluent-kafka has no musl wheel and is built against Alpine's librdkafka,
 # so its range follows the Alpine release: 2.12.x on 3.23, 2.14.x on 3.24.
 ARG CONFLUENT_KAFKA_SERIES=2.12
+# "required" fails the build without python ovs's C JSON parser; the 3.24
+# rows pass it. Alpine 3.23 ships OVS 3.3, whose headers lack
+# json_array_size and json_array_at, so neither ovs 3.7 nor 4.0 builds it.
+ARG OVS_C_JSON=optional
 
 # Alpine 3.23 no longer packages ISC dhclient. That binary is used inside an
 # amphora agent image, not by the Octavia controller or the OVN provider roles
@@ -166,7 +170,9 @@ RUN export PYTHONDONTWRITEBYTECODE=1 \
  && python3 -c "import psycopg2, confluent_kafka, pymysql; print('db+kafka drivers OK')" \
  && python3 -c "import redis, redis.sentinel; print('taskflow jobboard redis client OK')" \
  && python3 -c "import ovs.dns_resolve as d; assert getattr(d, '_ovnic_dns_patched', False); print('OVSDB DNS patch active')" \
- && python3 -c "import ovs.json as j; assert j.PARSER == j.PARSER_C, 'ovs without its C JSON parser'; print('ovs C JSON parser OK')" \
+ && if [ "${OVS_C_JSON}" = required ]; then \
+        python3 -c "import ovs.json as j; assert j.PARSER == j.PARSER_C, 'ovs without its C JSON parser'; print('ovs C JSON parser OK')"; \
+    fi \
  && if [ -n "${OCTAVIA_LIB_REF}" ]; then \
         python3 -c "from octavia_lib.common import constants as c; assert 'REDIRECT_SCHEME' in c.SUPPORTED_L7POLICY_ACTIONS, 'octavia-lib without REDIRECT_SCHEME'; print('REDIRECT_SCHEME OK')"; \
     fi \
