@@ -7,7 +7,7 @@ ARG NOVA_INCUS_IMAGE=ghcr.io/fivetime/openstackhelm/nova-incus@sha256:cd8de3b38e
 FROM ${NOVA_INCUS_IMAGE} AS source
 
 ARG NOVA_INCUS_REPO=https://github.com/fivetime/nova-incus-driver.git
-ARG NOVA_INCUS_REF=d094801f9784526355054f37e4ffcaea5195c40b
+ARG NOVA_INCUS_REF=58235edccd581ded056918f8e6919f944f07bb4c
 
 USER root
 # The driver repository is private; see Dockerfile.incus.
