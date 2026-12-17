@@ -9,28 +9,11 @@
     description: Build Octavia Alpine with OVN, PostgreSQL, and Kafka drivers.
     vars:
       container_images:
-        # --include-master synthesizes master-alpine_3.23 from this row and
-        # rewrites all stable/2026.1 source and constraints arguments together.
-        - context: octavia
-          repository: openstackhelm/octavia
-          container_filename: Dockerfile.alpine
-          arch:
-            - linux/amd64
-            - linux/arm64
-          tags:
-            - 2026.1-alpine_3.23
-          build_args:
-            - OCTAVIA_REF=stable/2026.1
-            - OVN_PROVIDER_REF=stable/2026.1
-            # 私有仓库,钉 commit;与 Dockerfile 的 ARG 默认值由
-            # PINNED_BUILD_ARGS 强制一致。发版时两处同改。
-            - INCUS_PROVIDER_REF=de0a4c67d694fafae68f59e9dd7c406f477c516d
-            - CONSTRAINTS=https://opendev.org/openstack/requirements/raw/branch/stable/2026.1/upper-constraints.txt
-        # 2026.2 on Alpine 3.24 (Python 3.14). ovn-octavia-provider comes from
+        # 2026.2 on Alpine 3.25 (Python 3.14). ovn-octavia-provider comes from
         # the fork's master: upstream master plus our Service_Monitor/member
         # health fixes (fivetime/ovn-octavia-provider), which also supports
         # 2026.2 (its only requirement change is neutron-lib>=5.0.0). The incus
-        # provider pin is shared with the row above (PINNED_BUILD_ARGS); its
+        # provider pin is shared with the master row below (PINNED_BUILD_ARGS); its
         # master needs [incus_worker] worker_image_owner_id and a controller
         # certificate with OU=octavia-incus-controller and both TLS purposes
         # (tools/check-upgrade.py in that repository checks both).
@@ -41,10 +24,10 @@
             - linux/amd64
             - linux/arm64
           tags:
-            - 2026.2-alpine_3.24
+            - 2026.2-alpine_3.25
           build_args:
-            - ALPINE_VERSION=3.24
-            - CONFLUENT_KAFKA_SERIES=2.14
+            - ALPINE_VERSION=3.25
+            - CONFLUENT_KAFKA_SERIES=2.16
             - OCTAVIA_REF=stable/2026.2
             - OVN_PROVIDER_REPO=https://github.com/fivetime/ovn-octavia-provider
             - OVN_PROVIDER_REF=master
@@ -52,7 +35,7 @@
             - CONSTRAINTS=https://opendev.org/openstack/requirements/raw/branch/stable/2026.2/upper-constraints.txt
         # Production since 2026-10-16: Octavia from the fork's master (upstream
         # master plus the load balancer resize API, 890215, and the provider
-        # completion of a resize), on Alpine 3.24 (Python 3.14). The fork
+        # completion of a resize), on Alpine 3.25 (Python 3.14). The fork
         # masters of all four repositories are the authoritative branches.
         # octavia-lib is built from the fork too: the REDIRECT_SCHEME L7
         # policy action (Gerrit 1001218/1001219, LP #2060539) needs a
@@ -68,10 +51,10 @@
             - linux/amd64
             - linux/arm64
           tags:
-            - master-alpine_3.24
+            - master-alpine_3.25
           build_args:
-            - ALPINE_VERSION=3.24
-            - CONFLUENT_KAFKA_SERIES=2.14
+            - ALPINE_VERSION=3.25
+            - CONFLUENT_KAFKA_SERIES=2.16
             - OCTAVIA_REPO=https://github.com/fivetime/openstack-octavia
             - OCTAVIA_REF=master
             - OCTAVIA_LIB_REPO=https://github.com/fivetime/openstack-octavia-lib
