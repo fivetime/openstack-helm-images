@@ -6,7 +6,7 @@ ARG GOLANG_VERSION=1.26
 ARG ALPINE_VERSION=3.22
 FROM docker.io/library/golang:${GOLANG_VERSION}-alpine AS build
 ARG OPENSTACK_EXPORTER_REPO=https://github.com/fivetime/openstack-exporter.git
-ARG OPENSTACK_EXPORTER_REF=52f9647566c9efa2381e6e22b4ef4dc050fc00c0
+ARG OPENSTACK_EXPORTER_REF=611ba202f38445fc6e4056add12834ca596aeb40
 RUN apk add --no-cache git \
  && git init /src && git -C /src remote add origin "${OPENSTACK_EXPORTER_REPO}" \
  && git -C /src fetch --depth=1 origin "${OPENSTACK_EXPORTER_REF}" \
