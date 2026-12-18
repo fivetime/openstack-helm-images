@@ -89,7 +89,7 @@
             - 2026.2-alpine_3.24
           build_args:
             - NOVA_REF=8df1922926ddf949d681e10670dba7bc731701d3
-            - NOVA_KATA_REF=12a62f0eecb9493aaff603fa99ac6689e29e0cc8
+            - NOVA_KATA_REF=f9bacd2b728194e3d37e8df23d270a1295233f14
             - REQUIREMENTS_REF=bab6cd8e3b9a5ac61b98aa7016c7d98b3000a8ac
 
 - job:
@@ -103,8 +103,8 @@
           arch:
             - linux/amd64
           tags:
-            - 2026.2-20261215
+            - 2026.2-20261218
           build_args:
-            - NOVA_KATA_REF=f067c8d35e589249080adaf29b89b50742695854
-            - NOVA_KATA_BUNDLE_TAG=20261215
-            - NOVA_KATA_BUNDLE_SHA256=01aa2b32e3cdee29dc4c88db2abebd00608057c4e6238ae9c5aa1244bd63322b
+            - NOVA_KATA_REF=f9bacd2b728194e3d37e8df23d270a1295233f14
+            - NOVA_KATA_BUNDLE_TAG=20261218
+            - NOVA_KATA_BUNDLE_SHA256=179472b89dc01d65d8aa9da1b212ab785508f713fc42528cb16f8eba3cb3dc47
