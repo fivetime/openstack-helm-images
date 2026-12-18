@@ -31,7 +31,7 @@
             - OCTAVIA_REF=stable/2026.2
             - OVN_PROVIDER_REPO=https://github.com/fivetime/ovn-octavia-provider
             - OVN_PROVIDER_REF=master
-            - INCUS_PROVIDER_REF=f498e9f43513609a3eb14da07f7cfcd4c9e09f9c
+            - INCUS_PROVIDER_REF=e655317b478d6ab6a90897ebafd88341f17bc069
             - CONSTRAINTS=https://opendev.org/openstack/requirements/raw/branch/stable/2026.2/upper-constraints.txt
         # Production since 2026-10-16: Octavia from the fork's master (upstream
         # master plus the load balancer resize API, 890215, and the provider
@@ -61,5 +61,5 @@
             - OCTAVIA_LIB_REF=master
             - OVN_PROVIDER_REPO=https://github.com/fivetime/ovn-octavia-provider
             - OVN_PROVIDER_REF=master
-            - INCUS_PROVIDER_REF=f498e9f43513609a3eb14da07f7cfcd4c9e09f9c
+            - INCUS_PROVIDER_REF=e655317b478d6ab6a90897ebafd88341f17bc069
             - CONSTRAINTS=https://opendev.org/openstack/requirements/raw/branch/master/upper-constraints.txt
