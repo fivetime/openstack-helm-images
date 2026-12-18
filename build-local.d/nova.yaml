@@ -57,22 +57,6 @@
             - NOVA_INCUS_REF=866d7e20a82e0a8502dc84e8822bc840eae07ec0
 
 - job:
-    name: build-local-nova-incus-admission
-    description: Build the controller and agent that admit rebooted Incus computes.
-    vars:
-      container_images:
-        - context: nova
-          repository: openstackhelm/nova-incus-admission
-          container_filename: Dockerfile.incus-admission
-          arch:
-            - linux/amd64
-          tags:
-            - 2026.2-alpine_3.24
-          build_args:
-            - NOVA_INCUS_REF=6eb341ef57afbf717b1fcbb66a852b63ee77fb54
-
-# Replaces nova-incus-admission once production has changed over.
-- job:
     name: build-local-nova-quarantine-incus
     description: Build the controller and agent that return Incus computes to service.
     vars:
