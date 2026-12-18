@@ -18,7 +18,7 @@
             - 2026.2-alpine_3.24
           build_args:
             - NOVA_REF=b2cb4bd061c163fcf25c386effb680d5264af246
-            - NOVA_INCUS_REF=81e2aa75f00477540e5a07aafd98eec5396d6344
+            - NOVA_INCUS_REF=11fe8d4ba482c963de01ba7b8951edbcd411a4c2
             - INCUS_SDK_REF=c172c79340fdf324c97de21a43fc38eebedb72f9
             - REQUIREMENTS_REF=bab6cd8e3b9a5ac61b98aa7016c7d98b3000a8ac
 
