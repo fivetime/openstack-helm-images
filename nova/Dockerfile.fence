@@ -1,0 +1,41 @@
+# syntax=docker/dockerfile:1
+# The fencing controller and its probers (nova-quarantine's nova_fence): it
+# takes a failed compute machine out of the cloud by cutting its power
+# through Ironic. It shares nothing with the return side's image: no Nova, no
+# driver, no Ceph client. openstacksdk is its only dependency.
+ARG PYTHON_IMAGE=docker.io/library/python:3.14-alpine3.23
+FROM ${PYTHON_IMAGE} AS source
+
+ARG NOVA_QUARANTINE_REPO=https://github.com/fivetime/nova-quarantine.git
+ARG NOVA_QUARANTINE_REF=7c939307d8a511533ddd95e4d602b7e341f169ef
+
+# The repository is private; see Dockerfile.incus.
+RUN --mount=type=secret,id=src_repo_token \
+    apk add --no-cache git \
+ && if [ -s /run/secrets/src_repo_token ]; then \
+        token="$(cat /run/secrets/src_repo_token)"; \
+        git config --global \
+          url."https://x-access-token:${token}@github.com/".insteadOf \
+          "https://github.com/"; \
+    fi \
+ && git init -q /src \
+ && git -C /src fetch -q --depth=1 "${NOVA_QUARANTINE_REPO}" \
+        "${NOVA_QUARANTINE_REF}" \
+ && git -C /src checkout -q --detach FETCH_HEAD \
+ && rm -f /root/.gitconfig \
+ && mkdir -p /out/opt/nova-fence /out/etc/image_info \
+ && cp -r /src/nova_fence /out/opt/nova-fence/ \
+ && git -C /src log --oneline -1 > /out/etc/image_info/fence.txt
+
+FROM ${PYTHON_IMAGE}
+
+ARG OPENSTACKSDK_VERSION=4.20.0
+RUN python -m pip install --no-cache-dir --root-user-action=ignore \
+        "openstacksdk==${OPENSTACKSDK_VERSION}" \
+ && find /usr/local/lib -type d -name __pycache__ -prune -exec rm -rf {} +
+COPY --from=source /out/ /
+ENV PYTHONPATH=/opt/nova-fence PYTHONDONTWRITEBYTECODE=1
+# The chart runs it as this user, with a read-only root.
+USER 65532:65532
+RUN python -c "import nova_fence.controller, nova_fence.probe, openstack; from nova_fence import settings; settings.Settings.from_env({'RACK_LABEL': 'r', 'PROBER_SELECTOR': 'a=b', 'OS_CLOUD': 'c', 'PROBE_REFERENCE': '192.0.2.1'})" \
+ && python -m nova_fence.controller 2>&1 | grep -q "is required"
