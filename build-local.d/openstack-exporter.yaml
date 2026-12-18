@@ -8,4 +8,4 @@
           arch: [linux/amd64, linux/arm64]
           tags: [latest]
           build_args:
-            - OPENSTACK_EXPORTER_REF=611ba202f38445fc6e4056add12834ca596aeb40
+            - OPENSTACK_EXPORTER_REF=efc08f83b4a099e818f4c7132c17e8808595ae72
