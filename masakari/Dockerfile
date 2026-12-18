@@ -38,7 +38,7 @@ RUN if [ -s /etc/image_info/packages.txt ]; then \
 # and quietly builds yesterday's code. The 2026.2 cell builds from the
 # fivetime fork branch below; when it moves, this ref file changes and the
 # clone layer rebuilds.
-ADD https://api.github.com/repos/fivetime/openstack-masakari/git/refs/heads/2026.2-fivetime /tmp/masakari.ref
+ADD https://api.github.com/repos/fivetime/openstack-masakari/git/refs/heads/master-fivetime /tmp/masakari.ref
 
 RUN sed -i '/^masakari===/d' /upper-constraints.txt \
     && git clone --filter=blob:none -b ${MASAKARI_REF} ${MASAKARI_REPO} /tmp/masakari \

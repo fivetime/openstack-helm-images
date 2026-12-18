@@ -62,13 +62,14 @@
           build_args:
             - "BASE_VENV_BUILDER=quay.io/airshipit/venv_builder:2026.2-ubuntu_resolute"
             - "BASE_RUNTIME=quay.io/airshipit/base:2026.2-ubuntu_resolute"
-            # Build from our fork's 2026.2-fivetime branch: opendev's
-            # stable/2026.2 plus waiting for an evacuation Nova still runs
-            # instead of resetting the instance and evacuating it a second
-            # time when an unfinished notification is processed again.
+            # Build from our fork's master-fivetime branch: opendev's
+            # master plus what is not upstream yet. Waiting for an
+            # evacuation Nova still runs, only one engine recovering a
+            # notification, the require_forced_down option, and indexes
+            # on the notifications table (a database migration).
             # Keep the fork free of tags: pbr takes the version from them.
             - "MASAKARI_REPO=https://github.com/fivetime/openstack-masakari"
-            - "MASAKARI_REF=2026.2-fivetime"
+            - "MASAKARI_REF=master-fivetime"
     files: &masakari_files
       - masakari/.*
       - zuul.d/masakari.yaml
