@@ -76,6 +76,8 @@
             - master-alpine_3.24
           build_args:
             - NEUTRON_REF=master
+            # For lport tap mirrors, which no release has yet (see the Dockerfile).
+            - TAAS_REF=512cf8b
             # neutron-vpnaas from the fork's master: upstream master plus the
             # swanctl driver fixes that are not merged yet (see the Dockerfile).
             - NEUTRON_VPNAAS_REPO=https://github.com/fivetime/openstack-vpnaas.git

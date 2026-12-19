@@ -63,6 +63,10 @@ ENV PATH=/var/lib/openstack/bin:$PATH
 ARG NEUTRON_REPO=https://opendev.org/openstack/neutron
 ARG NEUTRON_REF=stable/2026.1
 ARG CONSTRAINTS=https://opendev.org/openstack/requirements/raw/branch/stable/2026.1/upper-constraints.txt
+# tap-as-a-service 的 git 版本;留空就用约束文件里的发布版。master 镜像要它:`lport` 镜像
+# (上游 1009194)还没有进任何发布版,而生产的数据库已经升到它的迁移 6c1e2d3a4b5f,
+# 装回 18.0.0 会让 neutron-db-manage 认不出当前版本。发布版带上它之后可以去掉。
+ARG TAAS_REF=
 
 # 运行期：
 #  - (ovs-vsctl / ovsdb-client / ovs-ofctl / ovs-appctl 来自基础镜像 OVS_IMAGE)
@@ -105,6 +109,10 @@ RUN apk add --no-cache \
         "neutron @ git+${NEUTRON_REPO}@${NEUTRON_REF}" \
         tap-as-a-service \
         opentelemetry-sdk opentelemetry-exporter-otlp-proto-http \
+ && if [ -n "${TAAS_REF}" ]; then \
+        /var/lib/openstack/bin/pip install --no-cache-dir --no-deps \
+            "tap-as-a-service @ git+https://opendev.org/openstack/tap-as-a-service@${TAAS_REF}"; \
+    fi \
  && /var/lib/openstack/bin/pip install --no-cache-dir \
         psycopg2-binary 'confluent-kafka>=2.14,<2.15' \
  && mkdir -p /etc/image_info \
