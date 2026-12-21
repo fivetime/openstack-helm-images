@@ -1,8 +1,8 @@
 diff --git a/neutron/privileged/agent/linux/svd.py b/neutron/privileged/agent/linux/svd.py
-index 784a049922..e42bc16344 100644
+index b2cac56a8b..4b77663adf 100644
 --- a/neutron/privileged/agent/linux/svd.py
 +++ b/neutron/privileged/agent/linux/svd.py
-@@ -349,10 +349,19 @@ def del_vni(br_evpn, vxlan_evpn, svi_name, lo_name, vni, vid):
+@@ -352,10 +352,19 @@ def del_vni(br_evpn, vxlan_evpn, svi_name, lo_name, vni, vid):
          _bridge_del_vni(ipr, vxlan_idx, vni)
  
          # bridge vlan del dev <vxlan_evpn> vid <vid> tunnel_info id <vni>

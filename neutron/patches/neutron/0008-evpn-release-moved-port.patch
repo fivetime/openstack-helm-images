@@ -1,8 +1,8 @@
 diff --git a/neutron/agent/ovn/extensions/evpn/events.py b/neutron/agent/ovn/extensions/evpn/events.py
-index 4db3e2a8a5..8b44923676 100644
+index c068f2f79d..2929155c3f 100644
 --- a/neutron/agent/ovn/extensions/evpn/events.py
 +++ b/neutron/agent/ovn/extensions/evpn/events.py
-@@ -35,16 +35,18 @@ class EVPNAgentEvent(row_event.RowEvent):
+@@ -33,16 +33,18 @@ class EVPNAgentEvent(row_event.RowEvent):
  class EVPNPortBindingEvent(EVPNAgentEvent):
      TABLE = 'Port_Binding'
  
@@ -28,7 +28,7 @@ index 4db3e2a8a5..8b44923676 100644
  
  class PortBindingLrpEvpnCreateEvent(EVPNPortBindingEvent):
      TABLE = 'Port_Binding'
-@@ -82,11 +84,31 @@ class PortBindingLrpEvpnCreateEvent(EVPNPortBindingEvent):
+@@ -76,9 +78,29 @@ class PortBindingLrpEvpnCreateEvent(EVPNPortBindingEvent):
  
  
  class PortBindingLrpEvpnDeleteEvent(EVPNPortBindingEvent):
@@ -48,24 +48,23 @@ index 4db3e2a8a5..8b44923676 100644
 +            return super().match_fn(event, row, old)
 +        # NOTE: old.chassis is empty when the Chassis row was deleted in the
 +        # same update (ovn-controller exited), so it cannot tell whether the
-+        # port was bound here. run() asks the FSM instead.
++        # port was bound here. The manager asks the FSM instead.
 +        return (hasattr(old, 'chassis') and
 +                not self._is_local(row) and
 +                self._is_evpn_port(row))
  
      def run(self, event, row, old):
          vrf = row.options[ovn_const.LR_OPTIONS_DR_VRF_NAME]
-+        if event == self.ROW_UPDATE and not self.fsm.has_port_binding(vrf):
-+            # The port moved between two other chassis.
-+            return
-         try:
-             self.fsm.advance(evpn_fsm.EVPNEvent.PORT_BINDING_DELETE,
-                              vrf)
+-        self.l3_manager.port_binding_deleted(row.logical_port, vrf)
++        if event == self.ROW_UPDATE:
++            self.l3_manager.port_binding_moved(row.logical_port, vrf)
++        else:
++            self.l3_manager.port_binding_deleted(row.logical_port, vrf)
 diff --git a/neutron/agent/ovn/extensions/evpn/fsm.py b/neutron/agent/ovn/extensions/evpn/fsm.py
-index 33d138cd60..3a1ef421c8 100644
+index 3cc28b3459..2e5ed8dbe3 100644
 --- a/neutron/agent/ovn/extensions/evpn/fsm.py
 +++ b/neutron/agent/ovn/extensions/evpn/fsm.py
-@@ -120,6 +120,12 @@ class EvpnFSM:
+@@ -124,6 +124,12 @@ class EvpnFSM:
      def _destroy(self, evpn, **kwargs):
          self.instances.pop(evpn.vrf, None)
  
@@ -78,3 +77,21 @@ index 33d138cd60..3a1ef421c8 100644
      def advance(self, event, vrf, **kwargs):
          """Drive FSM state transition for a VRF in response to an event."""
          with _FSM_LOCK:
+diff --git a/neutron/agent/ovn/extensions/evpn/l3.py b/neutron/agent/ovn/extensions/evpn/l3.py
+index 71c70fe20a..b5debc4ee3 100644
+--- a/neutron/agent/ovn/extensions/evpn/l3.py
++++ b/neutron/agent/ovn/extensions/evpn/l3.py
+@@ -76,6 +76,13 @@ class L3EvpnManager:
+             LOG.error("Unexpected FSM transition for VRF %s on %s: %s",
+                       vrf, logical_port, exc)
+ 
++    def port_binding_moved(self, logical_port, vrf):
++        """The EVPN port is bound to another chassis."""
++        if not self._fsm.has_port_binding(vrf):
++            # The port moved between two other chassis.
++            return
++        self.port_binding_deleted(logical_port, vrf)
++
+     def port_binding_deleted(self, logical_port, vrf):
+         try:
+             self._fsm.advance(fsm.EVPNEvent.PORT_BINDING_DELETE, vrf)

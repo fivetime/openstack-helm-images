@@ -1,5 +1,5 @@
 diff --git a/neutron/common/ovn/extensions.py b/neutron/common/ovn/extensions.py
-index ca2a615096..9059c3ada4 100644
+index 3bd83b7f7a..48e7099d19 100644
 --- a/neutron/common/ovn/extensions.py
 +++ b/neutron/common/ovn/extensions.py
 @@ -57,6 +57,7 @@ from neutron_lib.api.definitions import logging
@@ -10,7 +10,7 @@ index ca2a615096..9059c3ada4 100644
  from neutron_lib.api.definitions import network_ip_availability
  from neutron_lib.api.definitions import network_mtu
  from neutron_lib.api.definitions import network_mtu_writable
-@@ -174,6 +175,7 @@ ML2_SUPPORTED_API_EXTENSIONS = [
+@@ -177,6 +178,7 @@ ML2_SUPPORTED_API_EXTENSIONS = [
      filter_validation.ALIAS,
      multiprovidernet.ALIAS,
      network_ha.ALIAS,
@@ -97,13 +97,24 @@ index 0000000000..bc5a7f2904
 +                                ondelete='CASCADE'),
 +        sa.PrimaryKeyConstraint('network_id'),
 +    )
-diff --git a/neutron/db/migration/alembic_migrations/versions/EXPAND_HEAD b/neutron/db/migration/alembic_migrations/versions/EXPAND_HEAD
-index fea3853a88..f8cf7f5e6e 100644
---- a/neutron/db/migration/alembic_migrations/versions/EXPAND_HEAD
-+++ b/neutron/db/migration/alembic_migrations/versions/EXPAND_HEAD
-@@ -1 +1 @@
--d4b7e5f2a1c3
-+8c4e1f7a2b90
+diff --git a/neutron/db/migration/alembic_migrations/versions/2027.1/expand/8e6f3c1a9b42_add_l2_evpn_table.py b/neutron/db/migration/alembic_migrations/versions/2027.1/expand/8e6f3c1a9b42_add_l2_evpn_table.py
+index 0e266a480f..7f3878c890 100644
+--- a/neutron/db/migration/alembic_migrations/versions/2027.1/expand/8e6f3c1a9b42_add_l2_evpn_table.py
++++ b/neutron/db/migration/alembic_migrations/versions/2027.1/expand/8e6f3c1a9b42_add_l2_evpn_table.py
+@@ -21,11 +21,11 @@ from neutron.db import migration
+ # Add table for EVPN L2 instances
+ #
+ # Revision ID: 8e6f3c1a9b42
+-# Revises: d4b7e5f2a1c3
++# Revises: 8c4e1f7a2b90
+ # Create Date: 2026-10-27 00:00:00.000000
+ 
+ revision = '8e6f3c1a9b42'
+-down_revision = 'd4b7e5f2a1c3'
++down_revision = '8c4e1f7a2b90'
+ 
+ 
+ def upgrade():
 diff --git a/neutron/db/models/network_internal_dns.py b/neutron/db/models/network_internal_dns.py
 new file mode 100644
 index 0000000000..2749662f3c
@@ -216,7 +227,7 @@ index 0000000000..c1ee962b30
 +        'enabled': obj_fields.BooleanField(),
 +    }
 diff --git a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_client.py b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_client.py
-index ab465f3962..8a64ab3d39 100644
+index 66b984fd1e..2097a7560c 100644
 --- a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_client.py
 +++ b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_client.py
 @@ -22,11 +22,13 @@ import netaddr
@@ -233,7 +244,7 @@ index ab465f3962..8a64ab3d39 100644
  from neutron_lib.callbacks import events
  from neutron_lib.callbacks import registry
  from neutron_lib.callbacks import resources
-@@ -62,6 +64,7 @@ from neutron.conf.plugins.ml2.drivers.ovn.ovn_conf \
+@@ -64,6 +66,7 @@ from neutron.conf.plugins.ml2.drivers.ovn.ovn_conf \
      import is_ovn_router_indirect_snat_enabled as is_nested_snat
  from neutron.db import ovn_revision_numbers_db as db_rev
  from neutron.db import segments_db
@@ -241,7 +252,7 @@ index ab465f3962..8a64ab3d39 100644
  from neutron.objects import router
  from neutron.plugins.ml2 import db as ml2_db
  from neutron.plugins.ml2.drivers.ovn.mech_driver.ovsdb.extensions \
-@@ -2578,13 +2581,15 @@ class OVNClient:
+@@ -2620,13 +2623,15 @@ class OVNClient:
  
          if not network_needs_lswitch_flag:
              # VLAN-only routed networks: Update each segment logical switch
@@ -259,7 +270,7 @@ index ab465f3962..8a64ab3d39 100644
          """Update network for VLAN-only routed networks (segment switches)."""
          check_rev_cmds = []
          with self._nb_idl.transaction(check_error=True) as txn:
-@@ -2607,6 +2612,10 @@ class OVNClient:
+@@ -2649,6 +2654,10 @@ class OVNClient:
              for subnet in subnets:
                  self.update_subnet(context, subnet, network, txn)
  
@@ -270,7 +281,7 @@ index ab465f3962..8a64ab3d39 100644
          # Bump revision for each segment if transaction committed
          for i, check_rev_cmd in enumerate(check_rev_cmds):
              if check_rev_cmd.result == ovn_const.TXN_COMMITTED:
-@@ -2676,6 +2685,9 @@ class OVNClient:
+@@ -2718,6 +2727,9 @@ class OVNClient:
              self._qos_driver.update_network(context, txn, network,
                                              original_network)
  
@@ -280,7 +291,7 @@ index ab465f3962..8a64ab3d39 100644
          if check_rev_cmd.result == ovn_const.TXN_COMMITTED:
              db_rev.bump_revision(context, network, ovn_const.TYPE_NETWORKS)
  
-@@ -3337,7 +3349,102 @@ class OVNClient:
+@@ -3387,7 +3399,102 @@ class OVNClient:
          if not self._nb_idl.is_table_present('DNS'):
              return False
  
@@ -385,7 +396,7 @@ index ab465f3962..8a64ab3d39 100644
      def get_port_dns_records(self, port):
          port_dns_records = {}
 diff --git a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_db_sync.py b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_db_sync.py
-index 6f48c0f144..df5bf5b477 100644
+index 5885fe5729..e3e7cde943 100644
 --- a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_db_sync.py
 +++ b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_db_sync.py
 @@ -12,6 +12,7 @@
@@ -396,7 +407,7 @@ index 6f48c0f144..df5bf5b477 100644
  from neutron_lib.api.definitions import portbindings
  from neutron_lib.api.definitions import segment as segment_def
  from neutron_lib import constants
-@@ -1639,8 +1640,16 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
+@@ -1671,8 +1672,16 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
                      self.core_plugin.get_ports(ctx) if not
                      port.get('device_owner', '').startswith(
                          constants.DEVICE_OWNER_FLOATINGIP)]
@@ -413,7 +424,7 @@ index 6f48c0f144..df5bf5b477 100644
              if self._ovn_client.is_dns_required_for_port(port):
                  port_dns_records = self._ovn_client.get_port_dns_records(port)
                  if port['network_id'] not in dns_records:
-@@ -1650,6 +1659,9 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
+@@ -1682,6 +1691,9 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
          for network_id, port_dns_records in dns_records.items():
              self._set_dns_records(network_id, port_dns_records)
  
@@ -421,7 +432,7 @@ index 6f48c0f144..df5bf5b477 100644
 +            self._ovn_client.remove_network_dns_records(ctx, network)
 +
          LOG.debug('OVN-NB Sync port DNS records completed @ %s',
-                   str(datetime.now()))
+                   datetime.now())
  
 diff --git a/neutron/plugins/ml2/extensions/network_internal_dns.py b/neutron/plugins/ml2/extensions/network_internal_dns.py
 new file mode 100644

@@ -1,8 +1,8 @@
 diff --git a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_db_sync.py b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_db_sync.py
-index 15193dd21a..371649e0ab 100644
+index e3e7cde943..98ded606aa 100644
 --- a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_db_sync.py
 +++ b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_db_sync.py
-@@ -46,6 +46,12 @@ from neutron.services.segments import db as segments_db
+@@ -47,6 +47,12 @@ from neutron.services.segments import db as segments_db
  
  LOG = log.getLogger(__name__)
  
@@ -15,7 +15,7 @@ index 15193dd21a..371649e0ab 100644
  
  class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
      """Synchronizer class for NB."""
-@@ -141,6 +147,56 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
+@@ -142,6 +148,56 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
          # updates as needed.
          self._ovn_client.create_port(ctx, port)
  
@@ -72,7 +72,7 @@ index 15193dd21a..371649e0ab 100644
      def sync_port_groups(self, ctx):
          """Sync Port Groups between neutron and NB.
  
-@@ -160,6 +216,7 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
+@@ -161,6 +217,7 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
              neutron_pgs.add(ovn_const.OVN_DROP_PORT_GROUP_NAME)
  
          ovn_pgs = set()
@@ -80,7 +80,7 @@ index 15193dd21a..371649e0ab 100644
          port_groups = (
              self.ovn_nb_api.db_list_rows('Port_Group').execute() or [])
          for pg in port_groups:
-@@ -168,9 +225,15 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
+@@ -169,9 +226,15 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
              if (ovn_const.OVN_SG_EXT_ID_KEY in pg.external_ids or
                      pg.name == ovn_const.OVN_DROP_PORT_GROUP_NAME):
                  ovn_pgs.add(pg.name)
@@ -326,7 +326,7 @@ index 15193dd21a..371649e0ab 100644
              LOG.warning("Network found in Neutron but not in "
                          "OVN NB DB, network_id=%s", network['id'])
 diff --git a/neutron/services/evpn/db_sync.py b/neutron/services/evpn/db_sync.py
-index 83377994e6..19b4f74c83 100644
+index 52add4de79..4933c7c4a8 100644
 --- a/neutron/services/evpn/db_sync.py
 +++ b/neutron/services/evpn/db_sync.py
 @@ -138,15 +138,14 @@ class EvpnOvnSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
@@ -334,7 +334,7 @@ index 83377994e6..19b4f74c83 100644
      _sync_order = 1
  
 -    def do_sync(self):
--        LOG.debug('OVN-NB Sync EVPN started @ %s', str(datetime.now()))
+-        LOG.debug('OVN-NB Sync EVPN started @ %s', datetime.now())
 -        ctx = context.get_admin_context()
 -
 -        db_helper = evpn_db.EVPNDbHelper()
@@ -370,7 +370,7 @@ index 83377994e6..19b4f74c83 100644
 +                expected_advertised)
 +
 +    def do_sync(self):
-+        LOG.debug('OVN-NB Sync EVPN started @ %s', str(datetime.now()))
++        LOG.debug('OVN-NB Sync EVPN started @ %s', datetime.now())
 +        ctx = context.get_admin_context()
 +
 +        db_helper = evpn_db.EVPNDbHelper()

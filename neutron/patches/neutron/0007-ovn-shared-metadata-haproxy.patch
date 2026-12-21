@@ -1,8 +1,8 @@
 diff --git a/neutron/agent/metadata/driver_base.py b/neutron/agent/metadata/driver_base.py
-index d57309c98a..625b55e23f 100644
+index 04ff2b96be..644c945052 100644
 --- a/neutron/agent/metadata/driver_base.py
 +++ b/neutron/agent/metadata/driver_base.py
-@@ -255,11 +255,10 @@ class MetadataDriverBase(metaclass=abc.ABCMeta):
+@@ -268,11 +268,10 @@ class MetadataDriverBase(metaclass=abc.ABCMeta):
  
          return callback
  
@@ -18,7 +18,7 @@ index d57309c98a..625b55e23f 100644
          if bind_interface is not None and bind_address_v6 is not None:
              # HAProxy cannot bind() until IPv6 Duplicate Address Detection
              # completes. We must wait until the address leaves its 'tentative'
-@@ -291,6 +290,16 @@ class MetadataDriverBase(metaclass=abc.ABCMeta):
+@@ -304,6 +303,16 @@ class MetadataDriverBase(metaclass=abc.ABCMeta):
                  # Do not use the address or interface when DAD fails
                  bind_address_v6 = bind_interface = None
  

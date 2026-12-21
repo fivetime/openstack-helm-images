@@ -1,5 +1,5 @@
 diff --git a/neutron/common/ovn/extensions.py b/neutron/common/ovn/extensions.py
-index 9059c3ada4..9eca944f6c 100644
+index 48e7099d19..c096eaad6b 100644
 --- a/neutron/common/ovn/extensions.py
 +++ b/neutron/common/ovn/extensions.py
 @@ -59,6 +59,7 @@ from neutron_lib.api.definitions import network_availability_zone
@@ -10,7 +10,7 @@ index 9059c3ada4..9eca944f6c 100644
  from neutron_lib.api.definitions import network_mtu
  from neutron_lib.api.definitions import network_mtu_writable
  from neutron_lib.api.definitions import network_segment_range
-@@ -176,6 +177,7 @@ ML2_SUPPORTED_API_EXTENSIONS = [
+@@ -179,6 +180,7 @@ ML2_SUPPORTED_API_EXTENSIONS = [
      multiprovidernet.ALIAS,
      network_ha.ALIAS,
      network_internal_dns.ALIAS,
@@ -56,6 +56,24 @@ index 7848faea1d..c2c74160ca 100644
      policy.DocumentedRuleDefault(
          name='update_network:port_security_enabled',
          check_str=lib_rules.ADMIN_OR_PROJECT_MEMBER,
+diff --git a/neutron/db/migration/alembic_migrations/versions/2027.1/expand/8e6f3c1a9b42_add_l2_evpn_table.py b/neutron/db/migration/alembic_migrations/versions/2027.1/expand/8e6f3c1a9b42_add_l2_evpn_table.py
+index 7f3878c890..d4cc943233 100644
+--- a/neutron/db/migration/alembic_migrations/versions/2027.1/expand/8e6f3c1a9b42_add_l2_evpn_table.py
++++ b/neutron/db/migration/alembic_migrations/versions/2027.1/expand/8e6f3c1a9b42_add_l2_evpn_table.py
+@@ -21,11 +21,11 @@ from neutron.db import migration
+ # Add table for EVPN L2 instances
+ #
+ # Revision ID: 8e6f3c1a9b42
+-# Revises: 8c4e1f7a2b90
++# Revises: b5d2f8c3a7e1
+ # Create Date: 2026-10-27 00:00:00.000000
+ 
+ revision = '8e6f3c1a9b42'
+-down_revision = '8c4e1f7a2b90'
++down_revision = 'b5d2f8c3a7e1'
+ 
+ 
+ def upgrade():
 diff --git a/neutron/db/migration/alembic_migrations/versions/2027.1/expand/b5d2f8c3a7e1_add_network_metadata_stateful_ipv6.py b/neutron/db/migration/alembic_migrations/versions/2027.1/expand/b5d2f8c3a7e1_add_network_metadata_stateful_ipv6.py
 new file mode 100644
 index 0000000000..b74b9a4e3a
@@ -98,13 +116,6 @@ index 0000000000..b74b9a4e3a
 +                                ondelete='CASCADE'),
 +        sa.PrimaryKeyConstraint('network_id'),
 +    )
-diff --git a/neutron/db/migration/alembic_migrations/versions/EXPAND_HEAD b/neutron/db/migration/alembic_migrations/versions/EXPAND_HEAD
-index f8cf7f5e6e..d3e26987a2 100644
---- a/neutron/db/migration/alembic_migrations/versions/EXPAND_HEAD
-+++ b/neutron/db/migration/alembic_migrations/versions/EXPAND_HEAD
-@@ -1 +1 @@
--8c4e1f7a2b90
-+b5d2f8c3a7e1
 diff --git a/neutron/db/models/network_metadata_stateful_ipv6.py b/neutron/db/models/network_metadata_stateful_ipv6.py
 new file mode 100644
 index 0000000000..2309035eaa
@@ -217,7 +228,7 @@ index 0000000000..dcb69d8ec9
 +        'enabled': obj_fields.BooleanField(),
 +    }
 diff --git a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_client.py b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_client.py
-index 8a64ab3d39..e56902b04c 100644
+index 2097a7560c..f004509e2f 100644
 --- a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_client.py
 +++ b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_client.py
 @@ -23,6 +23,8 @@ import netaddr
@@ -229,15 +240,15 @@ index 8a64ab3d39..e56902b04c 100644
  from neutron_lib.api.definitions import port_security as psec
  from neutron_lib.api.definitions import portbindings
  from neutron_lib.api.definitions import provider_net as pnet
-@@ -54,6 +56,7 @@ from ovsdbapp.backend.ovs_idl import idlutils
+@@ -55,6 +57,7 @@ from ovsdbapp import utils as ovsdbapp_utils
  import tenacity
  
  from neutron._i18n import _
 +from neutron.common import ipv6_utils
  from neutron.common.ovn import acl as ovn_acl
  from neutron.common.ovn import constants as ovn_const
- from neutron.common.ovn import utils
-@@ -65,6 +68,7 @@ from neutron.conf.plugins.ml2.drivers.ovn.ovn_conf \
+ from neutron.common.ovn import exceptions as ovn_exc
+@@ -67,6 +70,7 @@ from neutron.conf.plugins.ml2.drivers.ovn.ovn_conf \
  from neutron.db import ovn_revision_numbers_db as db_rev
  from neutron.db import segments_db
  from neutron.objects import network_internal_dns as ni_dns_obj
@@ -245,7 +256,7 @@ index 8a64ab3d39..e56902b04c 100644
  from neutron.objects import router
  from neutron.plugins.ml2 import db as ml2_db
  from neutron.plugins.ml2.drivers.ovn.mech_driver.ovsdb.extensions \
-@@ -2587,6 +2591,7 @@ class OVNClient:
+@@ -2629,6 +2633,7 @@ class OVNClient:
              # Regular/mixed networks: Use existing behavior
              self._update_network_regular(context, network, original_network,
                                           segments)
@@ -253,7 +264,7 @@ index 8a64ab3d39..e56902b04c 100644
  
      def update_network_vlan_segments(self, context, network, segments,
                                       original_network=None):
-@@ -3010,7 +3015,7 @@ class OVNClient:
+@@ -3052,7 +3057,7 @@ class OVNClient:
      def create_subnet(self, context, subnet, network):
          if subnet['enable_dhcp']:
              mport_updated = False
@@ -262,7 +273,7 @@ index 8a64ab3d39..e56902b04c 100644
                  mport_updated = self.update_metadata_port(
                      context, network, subnet=subnet)
              if subnet['ip_version'] == const.IP_VERSION_6 or not mport_updated:
-@@ -3218,6 +3223,42 @@ class OVNClient:
+@@ -3268,6 +3273,42 @@ class OVNClient:
                  if fixed_ip['subnet_id'] == subnet['id']:
                      return fixed_ip['ip_address']
  
@@ -305,7 +316,7 @@ index 8a64ab3d39..e56902b04c 100644
      def create_metadata_port(self, context, network, segment_id=None):
          if not ovn_conf.is_ovn_metadata_enabled():
              return
-@@ -3241,8 +3282,8 @@ class OVNClient:
+@@ -3291,8 +3332,8 @@ class OVNClient:
              # Regular/mixed networks: Include all DHCP-enabled subnets
              filters = {'network_id': [net_id]}
              subnets = self._plugin.get_subnets(context, filters=filters)
@@ -316,7 +327,7 @@ index 8a64ab3d39..e56902b04c 100644
  
          port = {'port': {'network_id': net_id,
                           'project_id': network['project_id'],
-@@ -3264,7 +3305,9 @@ class OVNClient:
+@@ -3314,7 +3355,9 @@ class OVNClient:
          """Update metadata port.
  
          This function will allocate an IP address for the metadata port of
@@ -327,7 +338,7 @@ index 8a64ab3d39..e56902b04c 100644
          "True" if the metadata port has been updated and "False" if OVN
          metadata is disabled or the metadata port does not exist or
          cannot be created.
-@@ -3309,21 +3352,32 @@ class OVNClient:
+@@ -3359,21 +3402,32 @@ class OVNClient:
          # only the fixed IP address from this subnet should be updated in the
          # metadata port.
          if subnet and subnet['id']:

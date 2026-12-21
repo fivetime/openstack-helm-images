@@ -1,8 +1,8 @@
 diff --git a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_db_sync.py b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_db_sync.py
-index 371649e0ab..15dbbf4940 100644
+index 98ded606aa..3f73e17c45 100644
 --- a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_db_sync.py
 +++ b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_db_sync.py
-@@ -32,6 +32,7 @@ from neutron.common.ovn import acl as acl_utils
+@@ -33,6 +33,7 @@ from neutron.common.ovn import acl as acl_utils
  from neutron.common.ovn import constants as ovn_const
  from neutron.common.ovn import utils
  from neutron.conf.plugins.ml2.drivers.ovn import ovn_conf
@@ -10,7 +10,7 @@ index 371649e0ab..15dbbf4940 100644
  from neutron import manager
  from neutron.objects.port_forwarding import PortForwarding
  from neutron.objects import ports as ports_obj
-@@ -52,6 +53,10 @@ ROUTER_PORT_OWNERS = [constants.DEVICE_OWNER_ROUTER_INTF,
+@@ -53,6 +54,10 @@ ROUTER_PORT_OWNERS = [constants.DEVICE_OWNER_ROUTER_INTF,
                        constants.DEVICE_OWNER_ROUTER_HA_INTF,
                        constants.DEVICE_OWNER_HA_REPLICATED_INT]
  
@@ -21,7 +21,7 @@ index 371649e0ab..15dbbf4940 100644
  
  class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
      """Synchronizer class for NB."""
-@@ -197,6 +202,29 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
+@@ -198,6 +203,29 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
  
          return self._get_new_ids(_get_router_ports, ctx, routers)
  
@@ -51,7 +51,7 @@ index 371649e0ab..15dbbf4940 100644
      def sync_port_groups(self, ctx):
          """Sync Port Groups between neutron and NB.
  
-@@ -234,6 +262,13 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
+@@ -235,6 +263,13 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
          remove_pgs.difference_update(
              utils.ovn_port_group_name(sg_id) for sg_id in self._get_new_ids(
                  self.core_plugin.get_security_groups, ctx, unknown_sgs))
@@ -65,7 +65,7 @@ index 371649e0ab..15dbbf4940 100644
  
          if add_pgs or remove_pgs:
              LOG.warning('Number of Port Groups to add: %d, remove: %d',
-@@ -264,7 +299,9 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
+@@ -265,7 +300,9 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
                  for pg in add_pgs:
                      # If it's a security group PG, add the ext id
                      ext_ids = {ovn_const.OVN_SG_EXT_ID_KEY: neutron_sgs[pg]}
@@ -281,7 +281,7 @@ index 371649e0ab..15dbbf4940 100644
  
          with self.ovn_nb_api.transaction(check_error=True) as txn:
              for lswitch in del_lswitchs_list:
-@@ -2025,7 +2134,13 @@ class OvnSbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
+@@ -2034,7 +2143,13 @@ class OvnSbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
          ctx = context.get_admin_context()
          self.sync_hostname_and_physical_networks(ctx)
          if utils.is_ovn_l3(self.l3_plugin):
@@ -295,4 +295,4 @@ index 371649e0ab..15dbbf4940 100644
 +                            'row was deleted meanwhile: %s', exc)
  
          LOG.debug("OVN-Southbound DB sync process completed @ %s",
-                   str(datetime.now()))
+                   datetime.now())

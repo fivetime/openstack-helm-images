@@ -1,8 +1,8 @@
 diff --git a/neutron/common/ovn/constants.py b/neutron/common/ovn/constants.py
-index aac12d3c7a..5bddf2b10b 100644
+index f0c4c31949..6a5778c724 100644
 --- a/neutron/common/ovn/constants.py
 +++ b/neutron/common/ovn/constants.py
-@@ -476,6 +476,7 @@ OVN_CMS_OPTIONS = 'ovn-cms-options'
+@@ -479,6 +479,7 @@ OVN_CMS_OPTIONS = 'ovn-cms-options'
  OVN_BRIDGE_MAPPINGS = 'ovn-bridge-mappings'
  CMS_OPT_CHASSIS_AS_GW = 'enable-chassis-as-gw'
  CMS_OPT_CHASSIS_AS_EXTPORT_HOST = 'enable-chassis-as-extport-host'
@@ -11,10 +11,10 @@ index aac12d3c7a..5bddf2b10b 100644
  CMS_OPT_CARD_SERIAL_NUMBER = 'card-serial-number'
  
 diff --git a/neutron/common/ovn/utils.py b/neutron/common/ovn/utils.py
-index fb3806a198..a873386b56 100644
+index 55234d9eb6..4a8fdfac10 100644
 --- a/neutron/common/ovn/utils.py
 +++ b/neutron/common/ovn/utils.py
-@@ -941,6 +941,12 @@ def is_extport_host_chassis(chassis):
+@@ -945,6 +945,12 @@ def is_extport_host_chassis(chassis):
              get_ovn_cms_options(chassis))
  
  
@@ -28,10 +28,10 @@ index fb3806a198..a873386b56 100644
      """Return a list of port's capabilities"""
      return port.get(portbindings.PROFILE, {}).get(constants.PORT_CAP_PARAM, [])
 diff --git a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/api.py b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/api.py
-index 47b9934123..af7d3c089e 100644
+index 77cd7f523a..a38e090b5f 100644
 --- a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/api.py
 +++ b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/api.py
-@@ -650,6 +650,24 @@ class SbAPI(api.API, metaclass=abc.ABCMeta):
+@@ -672,6 +672,24 @@ class SbAPI(api.API, metaclass=abc.ABCMeta):
          value. And hostname and physnets are related to the same host.
          """
  
@@ -57,10 +57,10 @@ index 47b9934123..af7d3c089e 100644
      def get_gateway_chassis_from_cms_options(self, name_only=True):
          """Get chassis eligible for external connectivity from CMS options.
 diff --git a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/impl_idl_ovn.py b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/impl_idl_ovn.py
-index f44d312b14..e3cc0759d3 100644
+index 52f9778368..49ddda0c51 100644
 --- a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/impl_idl_ovn.py
 +++ b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/impl_idl_ovn.py
-@@ -1096,19 +1096,29 @@ class OvsdbSbOvnIdl(sb_impl_idl.OvnSbApiIdlImpl, Backend):
+@@ -1151,19 +1151,29 @@ class OvsdbSbOvnIdl(sb_impl_idl.OvnSbApiIdlImpl, Backend):
              chassis_azs[ch.name] = utils.get_chassis_availability_zones(ch)
          return chassis_azs
  
@@ -98,7 +98,7 @@ index f44d312b14..e3cc0759d3 100644
      def get_all_chassis(self, chassis_type=None):
          # TODO(azbiswas): Use chassis_type as input once the compute type
 diff --git a/neutron/services/evpn/db_sync.py b/neutron/services/evpn/db_sync.py
-index 6ef6ee2ba3..1d3c234f2f 100644
+index 0c986e74b5..52add4de79 100644
 --- a/neutron/services/evpn/db_sync.py
 +++ b/neutron/services/evpn/db_sync.py
 @@ -84,7 +84,7 @@ class EvpnRepairSynchronizer(EvpnLoggingSynchronizer):
@@ -111,7 +111,7 @@ index 6ef6ee2ba3..1d3c234f2f 100644
          ordered_chassis = self._scheduler.select(
              candidates=gw_ch_candidates_tuple[1],
 diff --git a/neutron/services/evpn/plugin.py b/neutron/services/evpn/plugin.py
-index 4cdc80011b..462fba28d7 100644
+index 15408cf542..5a7cbe2878 100644
 --- a/neutron/services/evpn/plugin.py
 +++ b/neutron/services/evpn/plugin.py
 @@ -156,7 +156,7 @@ class EVPNPlugin(service_base.ServicePluginBase):
