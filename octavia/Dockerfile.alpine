@@ -11,6 +11,13 @@ ARG OCTAVIA_REPO=https://opendev.org/openstack/octavia
 ARG OCTAVIA_REF=stable/2026.2
 ARG OVN_PROVIDER_REPO=https://github.com/fivetime/ovn-octavia-provider
 ARG OVN_PROVIDER_REF=master
+# python ovs with rows kept as the JSON they come in (Idl.lazy_rows, which
+# both providers turn on): the branch is the 4.0.0 release, the version the
+# constraints name, with that change. With 100,000 load balancers it takes
+# the client's part of loading the NB from 63 s to 16 s and an agent from
+# 4.1 GB to 2.5 GB.
+ARG OVS_REPO=https://github.com/fivetime/ovs
+ARG OVS_REF=release-4.0.0
 ARG CONSTRAINTS=https://opendev.org/openstack/requirements/raw/branch/stable/2026.2/upper-constraints.txt
 # octavia-lib normally comes from upper-constraints. Set these to build
 # it from source instead, which the fork's Octavia master needs: it uses
@@ -25,7 +32,7 @@ ARG INCUS_PROVIDER_REPO=https://github.com/fivetime/octavia-incus-provider
 # the RUN layer below hit cache forever and quietly build old code.
 # Listed in zuul_to_matrix.py's PINNED_BUILD_ARGS, which enforces that
 # this default and the build-local.d pin stay equal.
-ARG INCUS_PROVIDER_REF=a64aa0fdda0396719e0d5f6f671636ce0b39b564
+ARG INCUS_PROVIDER_REF=2121d706b560db4e5671bcbb73f0fe95a5430c57
 # pbr derives a version from git; the shallow detached checkout below
 # has no tags, so it is stated instead. The commit is the real identity
 # and it is recorded in /etc/image_info/project.txt.
@@ -62,7 +69,12 @@ RUN --mount=type=secret,id=src_repo_token \
 # bash is for the chart's job scripts: db-sync and the other jobs are
 # #!/bin/bash, and Alpine has only busybox ash. The services themselves
 # do not need it.
-# openvswitch-libs/-dev: python ovs is an sdist that builds its C JSON
+# python ovs comes from a branch and not from a whole build of Open vSwitch:
+# setup.py, ovs/version.py and ovs/dirs.py, which configure and make would
+# write, are written here with the values the published sdist has. Not
+# written: ovs/flow/ofp_fields.py, for the flow parsing tools that nothing
+# here uses.
+# openvswitch-libs/-dev: python ovs builds its C JSON
 # parser, ovs._json, only if libopenvswitch is there, and otherwise falls
 # back to its pure Python one without a word. Every provider process keeps
 # a copy of the OVN databases and parses them on each start: with 100,000
@@ -94,9 +106,24 @@ RUN apk add --no-cache \
         "${OCTAVIA_REPO}" /tmp/octavia \
  && git clone --filter=blob:none -b "${OVN_PROVIDER_REF}" \
         "${OVN_PROVIDER_REPO}" /tmp/ovn-octavia-provider \
+ && git clone --filter=blob:none --sparse -b "${OVS_REF}" \
+        "${OVS_REPO}" /tmp/ovs \
+ && git -C /tmp/ovs sparse-checkout set python \
+ && ( cd /tmp/ovs/python \
+      && ovs_version="$(sed -n 's/^AC_INIT(openvswitch, \([^,]*\),.*/\1/p' ../configure.ac)" \
+      && [ -n "${ovs_version}" ] \
+      && sed "s/@VERSION@/${ovs_version}/" setup.py.template > setup.py \
+      && printf 'VERSION = "%s"\n' "${ovs_version}" > ovs/version.py \
+      && sed -e '/^##/d' \
+             -e 's,@pkgdatadir@,/usr/local/share/openvswitch,g' \
+             -e 's,@RUNDIR@,/usr/local/var/run/openvswitch,g' \
+             -e 's,@LOGDIR@,/usr/local/var/log/openvswitch,g' \
+             -e 's,@bindir@,/usr/local/bin,g' \
+             -e 's,@DBDIR@,/usr/local/etc/openvswitch,g' \
+             ovs/dirs.py.template > ovs/dirs.py ) \
  && /var/lib/openstack/bin/pip install --no-cache-dir \
-        -c /tmp/upper-constraints.txt --no-binary ovs \
-        uwsgi PyMySQL python-memcached redis \
+        -c /tmp/upper-constraints.txt \
+        uwsgi PyMySQL python-memcached redis /tmp/ovs/python \
         ${octavia_lib_src} /tmp/octavia /tmp/ovn-octavia-provider \
  && /var/lib/openstack/bin/pip install --no-cache-dir \
         psycopg2-binary "confluent-kafka==${CONFLUENT_KAFKA_SERIES}.*" \
@@ -114,6 +141,8 @@ RUN apk add --no-cache \
         fi; \
         printf 'ovn-octavia-provider '; \
         git -C /tmp/ovn-octavia-provider log --oneline -1; \
+        printf 'ovs '; \
+        git -C /tmp/ovs log --oneline -1; \
         printf 'incus-octavia-provider %s\n' "${INCUS_PROVIDER_VERSION}"; \
         printf 'incus-octavia-provider commit %s\n' "${INCUS_PROVIDER_REF}"; \
     } > /etc/image_info/project.txt \
@@ -167,6 +196,7 @@ RUN export PYTHONDONTWRITEBYTECODE=1 \
  && python3 -c "import redis, redis.sentinel; print('taskflow jobboard redis client OK')" \
  && python3 -c "import ovs.dns_resolve as d; assert getattr(d, '_ovnic_dns_patched', False); print('OVSDB DNS patch active')" \
  && python3 -c "import ovs.json as j; assert j.PARSER == j.PARSER_C, 'ovs without its C JSON parser'; print('ovs C JSON parser OK')" \
+ && python3 -c "import ovs.db.idl as i; from ovn_octavia_provider.ovsdb import ovsdb_monitor as o; from incus_octavia_provider.ovsdb import ovsdb_monitor as n; assert hasattr(i.Row, 'committed') and not i.Idl.lazy_rows and o.BaseOvnIdl.lazy_rows and n.OvnIdl.lazy_rows, 'ovs or a provider without lazy rows'; print('ovs lazy rows OK')" \
  && if [ -n "${OCTAVIA_LIB_REF}" ]; then \
         python3 -c "from octavia_lib.common import constants as c; assert 'REDIRECT_SCHEME' in c.SUPPORTED_L7POLICY_ACTIONS, 'octavia-lib without REDIRECT_SCHEME'; print('REDIRECT_SCHEME OK')"; \
     fi \
