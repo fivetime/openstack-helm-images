@@ -69,7 +69,7 @@
           tags:
             - 2026.2-alpine_3.24
           build_args:
-            - NOVA_QUARANTINE_REF=f86d63e28aaac57344f999346d3169f9f086ea2e
+            - NOVA_QUARANTINE_REF=567c652bd48a62959c24564d1834480b740135f6
             - NOVA_INCUS_REF=801892a3b9beba3ec263a0b5466df4d287fd1bc7
 
 - job:

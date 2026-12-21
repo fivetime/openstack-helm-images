@@ -7,7 +7,7 @@ ARG NOVA_INCUS_IMAGE=ghcr.io/fivetime/openstackhelm/nova-incus@sha256:cd8de3b38e
 FROM ${NOVA_INCUS_IMAGE} AS source
 
 ARG NOVA_QUARANTINE_REPO=https://github.com/fivetime/nova-quarantine.git
-ARG NOVA_QUARANTINE_REF=f86d63e28aaac57344f999346d3169f9f086ea2e
+ARG NOVA_QUARANTINE_REF=567c652bd48a62959c24564d1834480b740135f6
 ARG NOVA_INCUS_REPO=https://github.com/fivetime/nova-incus-driver.git
 ARG NOVA_INCUS_REF=801892a3b9beba3ec263a0b5466df4d287fd1bc7
 
