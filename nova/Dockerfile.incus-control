@@ -3,7 +3,7 @@
 FROM alpine:3.23 AS source
 
 ARG NOVA_INCUS_REPO=https://github.com/fivetime/nova-incus-driver.git
-ARG NOVA_INCUS_REF=866d7e20a82e0a8502dc84e8822bc840eae07ec0
+ARG NOVA_INCUS_REF=e861756220ab9fcc4c612146edc40da1f38707a5
 
 RUN apk add --no-cache git
 RUN --mount=type=secret,id=src_repo_token \
@@ -102,7 +102,7 @@ from nova.virt import hardware
 objects.register_all()
 print('base image:', open('/etc/image_info/project.txt').read().strip())
 versions = base.NovaObjectRegistry.obj_classes().get('IncusLiveMigrateData', [])
-assert versions and versions[0].VERSION == '1.7', versions
+assert versions and versions[0].VERSION == '1.8', versions
 assert 'CUSTOM_INCUS_MANILA_SHARE' in inspect.getsource(
     hardware.check_shares_supported)
 assert 'CUSTOM_INCUS_MANILA_LIVE_MIGRATION' in inspect.getsource(
@@ -112,7 +112,7 @@ assert hasattr(manager.ComputeManager, '_complete_live_migration_rollback')
 assert 'oslo_conf=CONF' in inspect.getsource(utils.get_sdk_adapter)
 assert 'CUSTOM_INCUS_SYSTEM_CONTAINER' in inspect.getsource(api.API.rescue)
 assert 'rebuild_states' in inspect.getsource(api.API.evacuate)
-print('Nova Incus control-plane migrate-data 1.7 OK')
+print('Nova Incus control-plane migrate-data 1.8 OK')
 print('Nova Incus control-plane Manila migration contract OK')
 print('Nova user-token SDK service configuration OK')
 print('Nova evacuate rebuild-state refusal OK')
