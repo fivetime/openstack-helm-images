@@ -19,6 +19,19 @@ RUN apk add --no-cache git \
  && CGO_ENABLED=0 go test ./... \
  && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/zun-cni . \
  && git -C /src log --oneline -1 > /out/zun-cni.txt
+# The NRI plugin that puts --pids-limit, --shm-size, --ulimit, --tmpfs and
+# --init into a container's specification (contrib/zun-nri in the fork), and
+# the static init it hands to a container that asks for one. Both run on the
+# host's side of the runtime, so both are static. The plugin runs beside
+# zun-compute from this same image; the init is copied to the host, because
+# the runtime binds it into containers from there.
+RUN apk add --no-cache tini-static \
+ && cd /src/contrib/zun-nri \
+ && CGO_ENABLED=0 go test ./... \
+ && CGO_ENABLED=0 go build -trimpath \
+      -ldflags "-s -w -X main.version=$(git -C /src rev-parse --short HEAD)" \
+      -o /out/zun-nri . \
+ && cp /sbin/tini-static /out/zun-init
 
 FROM ${BASE_VENV_BUILDER} AS build
 
@@ -95,9 +108,13 @@ COPY --from=build /etc/image_info /etc/image_info
 COPY --from=build /upper-constraints.txt /
 COPY --from=cni-shim /out/zun-cni /usr/local/libexec/zun/zun-cni
 COPY --from=cni-shim /out/zun-cni.txt /etc/image_info/zun-cni.txt
+COPY --from=cni-shim /out/zun-nri /usr/local/libexec/zun/zun-nri
+COPY --from=cni-shim /out/zun-init /usr/local/libexec/zun/zun-init
 # Fails the build if the shim does not run as-is (it must, on any host).
 RUN CNI_COMMAND=VERSION /usr/local/libexec/zun/zun-cni </dev/null \
-      | grep -q '"supportedVersions":\["0.3.1"\]'
+      | grep -q '"supportedVersions":\["0.3.1"\]' \
+ && /usr/local/libexec/zun/zun-nri -version \
+ && /usr/local/libexec/zun/zun-init --version
 
 # Install the system packages listed in the build stage.
 RUN if [ -s /etc/image_info/packages.txt ]; then \
