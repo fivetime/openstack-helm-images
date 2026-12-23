@@ -71,7 +71,7 @@
             - 2026.2-alpine_3.24
           build_args:
             - NOVA_QUARANTINE_REF=c6320dabf9e392d253fc4d8b16874a4029dafcda
-            - NOVA_INCUS_REF=663a35d59737b15e6821c8628850908388585f60
+            - NOVA_INCUS_REF=559763e6b2016975cc46b1c9cda3a41024b7a942
 
 - job:
     name: build-local-nova-fence
