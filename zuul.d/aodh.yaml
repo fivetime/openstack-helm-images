@@ -69,6 +69,11 @@
             # fivetime/cotyledon fix/default-fork-start-method, see the
             # cotyledon note in aodh/Dockerfile.
             - "COTYLEDON_REF=e76637295655dc9b4561bdd2cafc677135e9bd3f"
+            # fivetime/openstack-etcd3gw auth-fallback and fivetime/openstack-tooz
+            # etcd3gw-auth-9.1.0 (tooz 9.1.0 plus the one commit): log in to etcd
+            # as a user, see the etcd3gw note in the Dockerfile.
+            - "ETCD3GW_AUTH_REF=c7b6e1e094bb141fd1240f1ce5925d5b4d2ff64d"
+            - "TOOZ_AUTH_REF=06c9e65b10a376ac04651827de476e1cd46d2ff3"
     files: &aodh_files
       - aodh/.*
       - zuul.d/aodh.yaml

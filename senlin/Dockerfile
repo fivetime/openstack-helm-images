@@ -70,6 +70,32 @@ RUN --mount=type=secret,id=src_repo_token \
     && rm -rf /tmp/senlin \
     && uv pip freeze > /etc/image_info/pip.txt
 
+# etcd3gw and tooz: a client that logs in to etcd as a user. No release of
+# either has it yet (opendev review 1013860 for etcd3gw, bug 1837488 for
+# tooz). The forks add it, with the password read from a file, and keep
+# working with the credentials set while authentication is still disabled
+# on etcd. The tooz backend URL then takes
+# etcd3+https://USER@HOST:2379?password_file=/path. Only the cells that set
+# the refs install them; the refs are commits, so the layer needs no
+# cache-bust. TOOZ_AUTH_REF must be a backport onto the tooz release of the cell.
+ARG ETCD3GW_REPO=https://github.com/fivetime/openstack-etcd3gw
+ARG ETCD3GW_AUTH_REF=
+ARG TOOZ_REPO=https://github.com/fivetime/openstack-tooz
+ARG TOOZ_AUTH_REF=
+RUN if [ -n "${ETCD3GW_AUTH_REF}" ]; then \
+        sed -i '/^etcd3gw===/d' /upper-constraints.txt \
+        && uv pip install --no-deps "etcd3gw @ git+${ETCD3GW_REPO}@${ETCD3GW_AUTH_REF}" \
+        && echo "${ETCD3GW_REPO}@${ETCD3GW_AUTH_REF}" > /etc/image_info/etcd3gw.txt \
+        && python -c "import etcd3gw; etcd3gw.client(username='u', password_file='/nonexistent')"; \
+    fi \
+    && if [ -n "${TOOZ_AUTH_REF}" ]; then \
+        sed -i '/^tooz===/d' /upper-constraints.txt \
+        && uv pip install --no-deps "tooz @ git+${TOOZ_REPO}@${TOOZ_AUTH_REF}" \
+        && echo "${TOOZ_REPO}@${TOOZ_AUTH_REF}" > /etc/image_info/tooz.txt \
+        && python -c "import inspect, tooz.drivers.etcd3gw as d; assert 'password_file' in inspect.getsource(d)"; \
+    fi \
+    && uv pip freeze > /etc/image_info/pip.txt
+
 FROM ${BASE_RUNTIME} AS runtime
 
 ENV PATH=/var/lib/openstack/bin:$PATH
