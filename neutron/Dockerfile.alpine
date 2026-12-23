@@ -173,6 +173,18 @@ RUN apk add --no-cache --virtual .nb-deps git \
 # Python.h 找不到,缺 krb5-libs 则 import ssh 报 Error loading shared library(都实测过)。
 # 我们只用 netmiko 驱动(Arista/Dell OS9/SONiC),NETCONF 不用;跟随上游依赖而不是在
 # fork 里改 requirements,省得长期维护一处差异。
+# etcd3gw and tooz: a client that logs in to etcd as a user. No release of
+# either has it yet (opendev review 1013860 for etcd3gw, bug 1837488 for
+# tooz). The forks add it, with the password read from a file, and keep
+# working with the credentials set while authentication is still disabled
+# on etcd. The tooz backend URL then takes
+# etcd3+https://USER@HOST:2379?password_file=/path. Only the cells that set
+# the refs install them; the refs are commits. TOOZ_AUTH_REF must be a
+# backport onto the tooz release the cell's constraints give.
+ARG ETCD3GW_AUTH_REPO=https://github.com/fivetime/openstack-etcd3gw
+ARG ETCD3GW_AUTH_REF=
+ARG TOOZ_AUTH_REPO=https://github.com/fivetime/openstack-tooz
+ARG TOOZ_AUTH_REF=
 ARG NETWORKING_GENERIC_SWITCH_REPO=https://github.com/fivetime/networking-generic-switch.git
 ARG NETWORKING_GENERIC_SWITCH_REF=master
 ADD https://api.github.com/repos/fivetime/networking-generic-switch/git/refs/heads/master /tmp/networking-generic-switch.ref
@@ -181,6 +193,18 @@ RUN apk add --no-cache krb5-libs \
         build-base cmake python3-dev openssl-dev krb5-dev zlib-dev linux-headers \
  && /var/lib/openstack/bin/pip install --no-cache-dir \
         "networking-generic-switch @ git+${NETWORKING_GENERIC_SWITCH_REPO}@${NETWORKING_GENERIC_SWITCH_REF}" \
+ && if [ -n "${ETCD3GW_AUTH_REF}" ]; then \
+        /var/lib/openstack/bin/pip install --no-cache-dir --no-deps --force-reinstall \
+            "etcd3gw @ git+${ETCD3GW_AUTH_REPO}@${ETCD3GW_AUTH_REF}" \
+     && echo "${ETCD3GW_AUTH_REPO}@${ETCD3GW_AUTH_REF}" > /etc/image_info/etcd3gw.txt \
+     && /var/lib/openstack/bin/python -c "import etcd3gw; etcd3gw.client(username='u', password_file='/nonexistent')"; \
+    fi \
+ && if [ -n "${TOOZ_AUTH_REF}" ]; then \
+        /var/lib/openstack/bin/pip install --no-cache-dir --no-deps --force-reinstall \
+            "tooz @ git+${TOOZ_AUTH_REPO}@${TOOZ_AUTH_REF}" \
+     && echo "${TOOZ_AUTH_REPO}@${TOOZ_AUTH_REF}" > /etc/image_info/tooz.txt \
+     && /var/lib/openstack/bin/python -c "import inspect, tooz.drivers.etcd3gw as d; assert 'password_file' in inspect.getsource(d)"; \
+    fi \
  && /var/lib/openstack/bin/pip freeze > /etc/image_info/pip.txt \
  && apk del .ngs-deps \
  && find /var/lib/openstack -name '*.pyc' -delete \

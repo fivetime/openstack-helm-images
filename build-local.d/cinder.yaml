@@ -89,3 +89,7 @@
             - CINDER_REF=1f522b82681bab1e5e8c47eb8d6936caf0bb8cd8
             - CONSTRAINTS=https://opendev.org/openstack/requirements/raw/commit/bab6cd8e3b9a5ac61b98aa7016c7d98b3000a8ac/upper-constraints.txt
             - CONFLUENT_KAFKA_SERIES=2.14
+            # etcd3gw and tooz that log in to etcd (fivetime forks, see the
+            # Dockerfile); tooz is 9.1.0 plus the one commit.
+            - ETCD3GW_AUTH_REF=c7b6e1e094bb141fd1240f1ce5925d5b4d2ff64d
+            - TOOZ_AUTH_REF=06c9e65b10a376ac04651827de476e1cd46d2ff3
