@@ -172,6 +172,7 @@ RUN --mount=type=secret,id=src_repo_token \
  && /var/lib/openstack/bin/pip install --no-cache-dir \
         psycopg2-binary "confluent-kafka~=${CONFLUENT_KAFKA_SERIES}.0" etcd3gw \
         'grpcio>=1.81.1' \
+ && mkdir -p /etc/image_info \
  && if [ -n "${ETCD3GW_AUTH_REF}" ]; then \
         /var/lib/openstack/bin/pip install --no-cache-dir --no-deps --force-reinstall \
             "etcd3gw @ git+${ETCD3GW_AUTH_REPO}@${ETCD3GW_AUTH_REF}" \
