@@ -58,6 +58,10 @@
             # neutron-vpnaas from the same branch as neutron.
             - NEUTRON_VPNAAS_REF=stable/2026.2
             - NEUTRON_FWAAS_REF=stable/2026.2
+            # etcd3gw and tooz that log in to etcd (fivetime forks, see the
+            # Dockerfile); tooz is 9.1.0 plus the one commit.
+            - ETCD3GW_AUTH_REF=c7b6e1e094bb141fd1240f1ce5925d5b4d2ff64d
+            - TOOZ_AUTH_REF=06c9e65b10a376ac04651827de476e1cd46d2ff3
             - CONSTRAINTS=https://opendev.org/openstack/requirements/raw/branch/stable/2026.2/upper-constraints.txt
             # networking-baremetal 只有 master 带 L2VNI mechanism driver(fork 自有),
             # 上游最新 stable 才到 2025.2。两个 cell 都用 master。
@@ -83,6 +87,10 @@
             - NEUTRON_VPNAAS_REPO=https://github.com/fivetime/openstack-vpnaas.git
             - NEUTRON_VPNAAS_REF=master
             - NEUTRON_FWAAS_REF=master
+            # etcd3gw and tooz that log in to etcd (fivetime forks, see the
+            # Dockerfile); tooz is 9.2.0 plus the one commit.
+            - ETCD3GW_AUTH_REF=c7b6e1e094bb141fd1240f1ce5925d5b4d2ff64d
+            - TOOZ_AUTH_REF=ef11581d903b02ce623498e23883106193353817
             - CONSTRAINTS=https://opendev.org/openstack/requirements/raw/branch/master/upper-constraints.txt
             # networking-baremetal 只有 master 带 L2VNI mechanism driver(fork 自有),
             # 上游最新 stable 才到 2025.2。两个 cell 都用 master。

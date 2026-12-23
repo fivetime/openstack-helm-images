@@ -105,6 +105,18 @@ ARG CONFLUENT_KAFKA_SERIES=2.12
 #      (那招对私有仓库也用不了:GitHub 的 refs API 对私有库匿名返回 404,
 #       而 `ADD <url>` 没法带 Authorization 头)。
 # 换驱动版本 = 改下面这行 SHA(或在 build-local.d/cinder.yaml 里传 build_arg)。
+# etcd3gw and tooz: a client that logs in to etcd as a user. No release of
+# either has it yet (opendev review 1013860 for etcd3gw, bug 1837488 for
+# tooz). The forks add it, with the password read from a file, and keep
+# working with the credentials set while authentication is still disabled
+# on etcd. The tooz backend URL then takes
+# etcd3+https://USER@HOST:2379?password_file=/path. Only the cells that set
+# the refs install them; the refs are commits. TOOZ_AUTH_REF must be a
+# backport onto the tooz release the cell's constraints give.
+ARG ETCD3GW_AUTH_REPO=https://github.com/fivetime/openstack-etcd3gw
+ARG ETCD3GW_AUTH_REF=
+ARG TOOZ_AUTH_REPO=https://github.com/fivetime/openstack-tooz
+ARG TOOZ_AUTH_REF=
 ARG NVMEOF_DRIVER_REPO=https://github.com/fivetime/cinder-nvme-of.git
 ARG NVMEOF_DRIVER_REF=92bf030b0dddba4d66b73364bdc247b6288f12b3
 
@@ -160,6 +172,18 @@ RUN --mount=type=secret,id=src_repo_token \
  && /var/lib/openstack/bin/pip install --no-cache-dir \
         psycopg2-binary "confluent-kafka~=${CONFLUENT_KAFKA_SERIES}.0" etcd3gw \
         'grpcio>=1.81.1' \
+ && if [ -n "${ETCD3GW_AUTH_REF}" ]; then \
+        /var/lib/openstack/bin/pip install --no-cache-dir --no-deps --force-reinstall \
+            "etcd3gw @ git+${ETCD3GW_AUTH_REPO}@${ETCD3GW_AUTH_REF}" \
+     && echo "${ETCD3GW_AUTH_REPO}@${ETCD3GW_AUTH_REF}" > /etc/image_info/etcd3gw.txt \
+     && /var/lib/openstack/bin/python -c "import etcd3gw; etcd3gw.client(username='u', password_file='/nonexistent')"; \
+    fi \
+ && if [ -n "${TOOZ_AUTH_REF}" ]; then \
+        /var/lib/openstack/bin/pip install --no-cache-dir --no-deps --force-reinstall \
+            "tooz @ git+${TOOZ_AUTH_REPO}@${TOOZ_AUTH_REF}" \
+     && echo "${TOOZ_AUTH_REPO}@${TOOZ_AUTH_REF}" > /etc/image_info/tooz.txt \
+     && /var/lib/openstack/bin/python -c "import inspect, tooz.drivers.etcd3gw as d; assert 'password_file' in inspect.getsource(d)"; \
+    fi \
  && if [ -s /run/secrets/src_repo_token ]; then \
         token="$(cat /run/secrets/src_repo_token)"; \
         git config --global \

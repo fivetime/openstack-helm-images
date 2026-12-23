@@ -70,20 +70,20 @@ RUN sed -i '/^trove===/d' /upper-constraints.txt \
 # etcd3+https://USER@HOST:2379?password_file=/path. Only the cells that set
 # the refs install them; the refs are commits, so the layer needs no
 # cache-bust. TOOZ_AUTH_REF must be a backport onto the tooz release of the cell.
-ARG ETCD3GW_REPO=https://github.com/fivetime/openstack-etcd3gw
+ARG ETCD3GW_AUTH_REPO=https://github.com/fivetime/openstack-etcd3gw
 ARG ETCD3GW_AUTH_REF=
-ARG TOOZ_REPO=https://github.com/fivetime/openstack-tooz
+ARG TOOZ_AUTH_REPO=https://github.com/fivetime/openstack-tooz
 ARG TOOZ_AUTH_REF=
 RUN if [ -n "${ETCD3GW_AUTH_REF}" ]; then \
         sed -i '/^etcd3gw===/d' /upper-constraints.txt \
-        && uv pip install --no-deps "etcd3gw @ git+${ETCD3GW_REPO}@${ETCD3GW_AUTH_REF}" \
-        && echo "${ETCD3GW_REPO}@${ETCD3GW_AUTH_REF}" > /etc/image_info/etcd3gw.txt \
+        && uv pip install --no-deps "etcd3gw @ git+${ETCD3GW_AUTH_REPO}@${ETCD3GW_AUTH_REF}" \
+        && echo "${ETCD3GW_AUTH_REPO}@${ETCD3GW_AUTH_REF}" > /etc/image_info/etcd3gw.txt \
         && python -c "import etcd3gw; etcd3gw.client(username='u', password_file='/nonexistent')"; \
     fi \
     && if [ -n "${TOOZ_AUTH_REF}" ]; then \
         sed -i '/^tooz===/d' /upper-constraints.txt \
-        && uv pip install --no-deps "tooz @ git+${TOOZ_REPO}@${TOOZ_AUTH_REF}" \
-        && echo "${TOOZ_REPO}@${TOOZ_AUTH_REF}" > /etc/image_info/tooz.txt \
+        && uv pip install --no-deps "tooz @ git+${TOOZ_AUTH_REPO}@${TOOZ_AUTH_REF}" \
+        && echo "${TOOZ_AUTH_REPO}@${TOOZ_AUTH_REF}" > /etc/image_info/tooz.txt \
         && python -c "import inspect, tooz.drivers.etcd3gw as d; assert 'password_file' in inspect.getsource(d)"; \
     fi \
     && uv pip freeze > /etc/image_info/pip.txt
