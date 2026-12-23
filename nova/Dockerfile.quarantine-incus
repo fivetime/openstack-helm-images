@@ -3,13 +3,13 @@
 # (nova-quarantine), with the plugin of nova-incus-driver. The base provides
 # the rados client and the Nova and driver modules that the ID-map registry
 # tool imports; it need not be the digest the Nova release runs.
-ARG NOVA_INCUS_IMAGE=ghcr.io/fivetime/openstackhelm/nova-incus@sha256:cd8de3b38e518e152c3d03d8998b2ae77419a0a726ced4dee385ce12e32fa705
+ARG NOVA_INCUS_IMAGE=ghcr.io/fivetime/openstackhelm/nova-incus@sha256:60eb250dcf95f2147d0b80fb0858165c0b996aad59ab963a31312ebcc86dc650
 FROM ${NOVA_INCUS_IMAGE} AS source
 
 ARG NOVA_QUARANTINE_REPO=https://github.com/fivetime/nova-quarantine.git
 ARG NOVA_QUARANTINE_REF=c6320dabf9e392d253fc4d8b16874a4029dafcda
 ARG NOVA_INCUS_REPO=https://github.com/fivetime/nova-incus-driver.git
-ARG NOVA_INCUS_REF=801892a3b9beba3ec263a0b5466df4d287fd1bc7
+ARG NOVA_INCUS_REF=663a35d59737b15e6821c8628850908388585f60
 
 USER root
 # Both repositories are private; see Dockerfile.incus.
