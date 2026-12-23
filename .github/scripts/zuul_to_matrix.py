@@ -51,6 +51,7 @@ RELEASE_PREFIX_RE = re.compile(r"^(\d{4}\.\d+)\b")
 # 会装出不同的代码,而且两边都不会报错。都是私有仓库、钉 commit 的源。
 PINNED_BUILD_ARGS = frozenset(
     {
+        "ETCD3GW_REF",
         "INCUS_PROVIDER_REF",
         "NOVA_INCUS_REF",
         "INCUS_SDK_REF",
