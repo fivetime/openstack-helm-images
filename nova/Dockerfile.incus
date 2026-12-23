@@ -10,9 +10,14 @@ ENV PATH=/var/lib/openstack/bin:$PATH
 ARG NOVA_REPO=https://opendev.org/openstack/nova
 ARG NOVA_REF=b2cb4bd061c163fcf25c386effb680d5264af246
 ARG NOVA_INCUS_REPO=https://github.com/fivetime/nova-incus-driver.git
-ARG NOVA_INCUS_REF=10965bd8af14ed68088a6696c78350574a48dcd5
+ARG NOVA_INCUS_REF=663a35d59737b15e6821c8628850908388585f60
 ARG INCUS_SDK_REPO=https://github.com/fivetime/incus-python-sdk.git
 ARG INCUS_SDK_REF=c172c79340fdf324c97de21a43fc38eebedb72f9
+# etcd3gw with user/password authentication for the ID-map registry; no
+# release has it yet.
+ARG ETCD3GW_REPO=https://github.com/fivetime/openstack-etcd3gw.git
+ARG ETCD3GW_REF=c7b6e1e094bb141fd1240f1ce5925d5b4d2ff64d
+ARG ETCD3GW_VERSION=2.8.1.dev12
 ARG REQUIREMENTS_REPO=https://opendev.org/openstack/requirements
 ARG REQUIREMENTS_REF=bab6cd8e3b9a5ac61b98aa7016c7d98b3000a8ac
 # Notifications go to Redpanda (oslo_messaging_notifications driver kafka).
@@ -52,11 +57,13 @@ RUN --mount=type=secret,id=src_repo_token \
  && fetch_ref "${NOVA_REPO}" "${NOVA_REF}" /tmp/nova \
  && fetch_ref "${NOVA_INCUS_REPO}" "${NOVA_INCUS_REF}" /tmp/nova-incus \
  && fetch_ref "${INCUS_SDK_REPO}" "${INCUS_SDK_REF}" /tmp/incus-python-sdk \
+ && fetch_ref "${ETCD3GW_REPO}" "${ETCD3GW_REF}" /tmp/etcd3gw \
  && fetch_ref "${REQUIREMENTS_REPO}" "${REQUIREMENTS_REF}" /tmp/requirements \
  && rm -f /root/.gitconfig \
  && cp /tmp/requirements/upper-constraints.txt /tmp/upper-constraints.txt \
  && sed -i \
         -e '/^nova===/d' \
+        -e '/^etcd3gw===/d' \
         -e '/^nova-incus===/d' \
         -e '/^pylxd===/d' \
         -e '/^cryptography===/d' \
@@ -86,6 +93,8 @@ RUN --mount=type=secret,id=src_repo_token \
  && mkdir -p /tmp/nova/nova/virt/incus \
  && cp -a /tmp/nova-incus/nova/virt/incus/. /tmp/nova/nova/virt/incus/ \
  && git -C /tmp/nova add -f nova/virt/incus \
+ && PBR_VERSION="${ETCD3GW_VERSION}" /var/lib/openstack/bin/pip install \
+        --no-cache-dir --no-deps /tmp/etcd3gw \
  && /var/lib/openstack/bin/pip install --no-cache-dir \
         -c /tmp/upper-constraints.txt \
         'cryptography==46.0.5' 'pyOpenSSL==25.3.0' \
@@ -101,6 +110,7 @@ RUN --mount=type=secret,id=src_repo_token \
             /tmp/nova-incus/patches/os-brick/0001-rbd-fallback-to-kernel-device-path.patch) \
  && /var/lib/openstack/bin/python -c "import tempfile, requests; from glanceclient.common import http; f = tempfile.TemporaryFile(); f.write(b'x' * 10); f.seek(0); body = http._BaseHTTPClient._chunk_body(f); headers = requests.Request('PUT', 'http://example.invalid', data=body).prepare().headers; assert headers.get('Content-Length') == '10', headers; assert 'Transfer-Encoding' not in headers, headers" \
  && /var/lib/openstack/bin/python -c "import inspect; from os_brick.initiator.connectors import rbd; attach = inspect.getsource(rbd.RBDConnector._local_attach_volume); detach = inspect.getsource(rbd.RBDConnector.disconnect_volume); assert 'root_device = self._find_root_device' in attach; assert 'noudev' not in attach; assert 'noudev' not in detach; print('os-brick host-udev RBD map/unmap OK')" \
+ && /var/lib/openstack/bin/python -c "import inspect, etcd3gw; from etcd3gw.client import Etcd3Client; assert {'username', 'password_file'} <= set(inspect.signature(etcd3gw.client).parameters); assert callable(Etcd3Client.reauthenticate); print('etcd3gw user/password authentication OK')" \
  && mkdir -p /opt/nova-incus-runtime/usr/local/sbin /etc/image_info \
  && cp /tmp/nova-incus/tools/openstack-incus-compute-admission \
         /tmp/nova-incus/tools/openstack-incus-fence-agent-provider \
@@ -111,6 +121,7 @@ RUN --mount=type=secret,id=src_repo_token \
         printf 'nova-incus '; git -C /tmp/nova-incus log --oneline -1; \
         printf 'incus-python-sdk '; \
         git -C /tmp/incus-python-sdk log --oneline -1; \
+        printf 'etcd3gw '; git -C /tmp/etcd3gw log --oneline -1; \
         printf 'requirements '; \
         git -C /tmp/requirements log --oneline -1; \
     } > /etc/image_info/project.txt \
