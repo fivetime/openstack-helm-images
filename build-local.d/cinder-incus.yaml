@@ -15,9 +15,9 @@
           build_args:
             - NOVA_INCUS_REF=9ab9371ad4cd274e97376bc636149db7784981f4
         # 2026.2: the 2026.2-alpine_3.24 cinder image of build-local.d/cinder.yaml
-        # (fork d7ce4b128, which already carries OpenTelemetry and the NVMe-oF
-        # driver, so those layers are skipped) plus nova-incus-driver's 2026.2
-        # port of the patch.
+        # (fork 1f522b82, which already carries OpenTelemetry and the NVMe-oF
+        # driver, so those layers are skipped, and the etcd3gw and tooz that
+        # log in to etcd) plus nova-incus-driver's 2026.2 port of the patch.
         - context: cinder
           repository: openstackhelm/cinder-incus
           container_filename: Dockerfile.incus
@@ -27,7 +27,7 @@
           tags:
             - 2026.2-alpine_3.24
           build_args:
-            - CINDER_BASE=ghcr.io/fivetime/openstackhelm/cinder@sha256:5abd7f2d261cc9a958fbfd9ba49c3bf691ae03f29116a55c41e96a1de73e403a
+            - CINDER_BASE=ghcr.io/fivetime/openstackhelm/cinder@sha256:2bb1eccef6fa9c864a85e2618e12a24edbd3d367185a32d076a8e9fc8ae438e4
             - CINDER_COMMIT=1f522b82681bab1e5e8c47eb8d6936caf0bb8cd8
             - NOVA_INCUS_REF=9ab9371ad4cd274e97376bc636149db7784981f4
             - INCUS_CINDER_PATCH=patches/cinder/2026.2/attachment-request-idempotency.patch
