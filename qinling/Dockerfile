@@ -15,7 +15,7 @@ ARG QINLING_REPO=https://github.com/fivetime/openstack-qinling
 # A release tag (or a commit). The repository is private, so the ref cannot
 # be watched through the API the way public forks are; naming it makes the
 # build reproducible and invalidates the layer by itself.
-ARG QINLING_REF=17.2.4
+ARG QINLING_REF=17.2.5
 ARG EXTRA_PACKAGES=""
 ARG EXTRA_PYTHON_PACKAGES=""
 
@@ -77,6 +77,17 @@ RUN sed -i '/^cotyledon===/d' /upper-constraints.txt \
     && echo "${COTYLEDON_REPO}@${COTYLEDON_REF}" > /etc/image_info/cotyledon.txt \
     && uv pip freeze > /etc/image_info/pip.txt
 
+# etcd3gw: [etcd] username and password_file need a client that logs in to
+# etcd, which no release has yet (opendev review 1013860). The fork adds
+# reading the password from a file and working before authentication is
+# enabled on etcd.
+ARG ETCD3GW_REPO=https://github.com/fivetime/openstack-etcd3gw
+ARG ETCD3GW_REF=c7b6e1e094bb141fd1240f1ce5925d5b4d2ff64d
+RUN sed -i '/^etcd3gw===/d' /upper-constraints.txt \
+    && uv pip install --no-deps "etcd3gw @ git+${ETCD3GW_REPO}@${ETCD3GW_REF}" \
+    && echo "${ETCD3GW_REPO}@${ETCD3GW_REF}" > /etc/image_info/etcd3gw.txt \
+    && uv pip freeze > /etc/image_info/pip.txt
+
 FROM ${BASE_RUNTIME} AS runtime
 
 ENV PATH=/var/lib/openstack/bin:$PATH
@@ -116,11 +127,13 @@ import qinling.api.app  # noqa: F401
 assert importlib.util.find_spec('qinling.api.wsgi')
 from qinling import policies
 import kubernetes.client  # noqa: F401
-import etcd3gw  # noqa: F401
+import etcd3gw
 import pymysql  # noqa: F401
 
 assert backend.get_backend_type() == backend.BackendType.THREADING
 from cotyledon import _service_manager
+# The fork of etcd3gw: it logs in, with the password from a file.
+etcd3gw.client(username='u', password_file='/nonexistent')
 # The fork of cotyledon: workers are forked, not started by a forkserver.
 assert _service_manager._default_mp_context().get_start_method() == 'fork'
 if 'eventlet' in sys.modules:
