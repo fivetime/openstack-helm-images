@@ -5,7 +5,7 @@
 ARG ALPINE_VERSION=3.24
 FROM docker.io/library/alpine:${ALPINE_VERSION} AS build
 ARG SUSHY_TOOLS_REPO=https://github.com/fivetime/openstack-sushy-tools.git
-ARG SUSHY_TOOLS_REF=4d2058d14db2a45e9654f7f8599d65ee4cb83293
+ARG SUSHY_TOOLS_REF=3366f94b2d529d458263734ac23270e2a760ad6a
 ARG SUSHY_TOOLS_VERSION=2.2.1.dev14
 ARG INCUS_SDK_REPO=https://github.com/fivetime/incus-python-sdk.git
 ARG INCUS_SDK_REF=c172c79340fdf324c97de21a43fc38eebedb72f9
