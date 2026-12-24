@@ -1,0 +1,16 @@
+---
+# Fork-only: Redfish BMC emulator for libvirt domains and Incus instances, run
+# by a Podman Quadlet on the KVM hosts.
+
+- job:
+    name: build-local-sushy-tools
+    vars:
+      container_images:
+        - context: sushy-tools
+          repository: openstackhelm/sushy-tools
+          container_filename: Dockerfile
+          arch: [linux/amd64, linux/arm64]
+          tags: [latest]
+          build_args:
+            - SUSHY_TOOLS_REF=4d2058d14db2a45e9654f7f8599d65ee4cb83293
+            - INCUS_SDK_REF=c172c79340fdf324c97de21a43fc38eebedb72f9
