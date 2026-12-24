@@ -1,0 +1,47 @@
+From 30d5356ec0ced14b443207d1c2ae382680d6f781 Mon Sep 17 00:00:00 2001
+From: Simon Zhou <td@fivetime.ltd>
+Date: Thu, 24 Dec 2026 19:22:48 +0000
+Subject: [PATCH] Keep the rescue ramdisk running with virtual media
+
+Since Ib8ed12c48fe6abde2555875a7e0edd00eec7b805 the
+redfish-virtual-media boot interface powers the node off in
+clean_up_ramdisk. Rescue calls that as soon as the agent has finished
+setting up the rescue user, so the node reached the rescue state powered
+off, and nobody could log in.
+
+Leave a running rescue ramdisk and its media alone. Unrescue powers the
+node off and ejects the media later. A failed or aborted rescue still
+does both right away. The media is not ejected from under a running
+ramdisk, so bug 2160374 stays fixed.
+
+Related-Bug: #2160374
+Assisted-By: Claude Opus 5.6 <noreply@anthropic.com>
+Change-Id: Ia45e43b40c84e928c144b74e1bc70c39d66de4e8
+Signed-off-by: Simon Zhou <td@fivetime.ltd>
+---
+ ironic/drivers/modules/redfish/boot.py | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/ironic/drivers/modules/redfish/boot.py b/ironic/drivers/modules/redfish/boot.py
+index c17a6abd4..811aa3fe8 100644
+--- a/ironic/drivers/modules/redfish/boot.py
++++ b/ironic/drivers/modules/redfish/boot.py
+@@ -1181,6 +1181,15 @@ class RedfishVirtualMediaBoot(base.BootInterface):
+                       'any devices', task.node.uuid)
+             return
+ 
++        # NOTE(fivetime): Once rescue succeeds the user needs the ramdisk,
++        # which may still be reading from the media. Unrescue cleans both up.
++        # When rescue fails, the node is powered off before getting here.
++        if (task.node.provision_state == states.RESCUING
++                and task.node.power_state != states.POWER_OFF):
++            LOG.debug('Leaving the rescue ramdisk of node %s running, not '
++                      'ejecting any devices', task.node.uuid)
++            return
++
+         LOG.debug("Cleaning up deploy boot for "
+                   "%(node)s", {'node': task.node.uuid})
+         manager_utils.node_power_action(task, states.POWER_OFF)
+-- 
+2.53.0
+

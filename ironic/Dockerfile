@@ -51,8 +51,27 @@ RUN if [ -s /etc/image_info/packages.txt ]; then \
         && rm -rf /var/lib/apt/lists/*; \
     fi
 
+# Changes carried until they merge upstream, one directory per release under
+# ironic/patches/ironic/ (IRONIC_REF without "stable/"); a release without one
+# is built unpatched:
+#   2026.2/0001-keep-the-rescue-ramdisk-running-with-virtual-media.patch --
+#     with redfish-virtual-media, a rescued node was powered off as soon as the
+#     rescue ramdisk was ready, so nobody could log in
+#     (https://review.opendev.org/c/openstack/ironic/+/1022069; runtime file
+#     only, the tests stay in the change).
+# A patch that stops applying fails the build on purpose: rebase it, or drop it
+# once merged.
+COPY ironic/patches/ironic/ /tmp/patches/ironic/
 RUN sed -i '/^ironic===/d' /upper-constraints.txt \
     && git clone --filter=blob:none -b ${IRONIC_REF} ${IRONIC_REPO} /tmp/ironic \
+    && release=${IRONIC_REF#stable/} \
+    && for p in /tmp/patches/ironic/${release}/*.patch; do \
+           [ -e "${p}" ] || continue; \
+           echo "applying ironic/${release}/${p##*/}"; \
+           git -C /tmp/ironic apply "${p}" || exit 1; \
+           echo "ironic patch ${release}/${p##*/}" >> /etc/image_info/patches.txt; \
+       done \
+    && rm -rf /tmp/patches \
     && uv pip install \
          --build-constraint /upper-constraints.txt \
          -c /upper-constraints.txt \
