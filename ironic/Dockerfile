@@ -65,7 +65,7 @@ COPY ironic/patches/ironic/ /tmp/patches/ironic/
 # Fork addition: hardware type "incus", which installs and erases Incus
 # instances through sushy-tools. It has to be enabled in ironic.conf.
 ARG IRONIC_INCUS_DRIVER_REPO=https://github.com/fivetime/ironic-incus-driver
-ARG IRONIC_INCUS_DRIVER_REF=12b58712b79b9f125e55646d6767c6f4ef59e578
+ARG IRONIC_INCUS_DRIVER_REF=00c6e58cb62996ccbc45f91ef1bc1eb464570a97
 RUN sed -i '/^ironic===/d' /upper-constraints.txt \
     && git clone --filter=blob:none -b ${IRONIC_REF} ${IRONIC_REPO} /tmp/ironic \
     && release=${IRONIC_REF#stable/} \
