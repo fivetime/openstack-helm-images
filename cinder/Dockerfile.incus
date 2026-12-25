@@ -115,4 +115,28 @@ RUN if [ -f /usr/lib/qemu/block-rbd.so ]; then \
       | grep -q "Unknown protocol 'rbd'" \
  && qemu-img --version | head -n1
 
+# oslo.messaging from a fork, as venv_builder does it for the Ubuntu images: the
+# version is the nearest tag plus the commit, so pip shows what is installed.
+# Empty OSLO_MESSAGING_REF (the default) keeps the one of CINDER_BASE.
+# --no-deps: nothing else may move; pip check refuses a base that lacks what
+# the fork needs.
+ARG OSLO_MESSAGING_REPO=
+ARG OSLO_MESSAGING_REF=
+RUN if [ -n "${OSLO_MESSAGING_REF}" ]; then \
+    apk add --no-cache --virtual .oslo-messaging-tools git \
+ && git clone --filter=blob:none "${OSLO_MESSAGING_REPO}" /tmp/oslo.messaging \
+ && git -C /tmp/oslo.messaging checkout --detach "${OSLO_MESSAGING_REF}" \
+ && version="$(git -C /tmp/oslo.messaging describe --tags --abbrev=0)+g$(git -C /tmp/oslo.messaging rev-parse --short=8 HEAD)" \
+ && PBR_VERSION="${version}" /var/lib/openstack/bin/pip install --no-cache-dir \
+        --no-deps --force-reinstall /tmp/oslo.messaging \
+ && /var/lib/openstack/bin/pip check \
+ && [ "$(/var/lib/openstack/bin/python3 -c 'from importlib.metadata import version; print(version("oslo.messaging"))')" = "${version}" ] \
+ && /var/lib/openstack/bin/python3 -c "import oslo_messaging, oslo_messaging._drivers.impl_rabbit, oslo_messaging._drivers.impl_kafka" \
+ && printf 'oslo.messaging %s %s@%s\n' "${version}" "${OSLO_MESSAGING_REPO}" "${OSLO_MESSAGING_REF}" \
+        >> /etc/image_info/project.txt \
+ && sed -i "s|^oslo.messaging[ =].*|oslo.messaging==${version}|" /etc/image_info/pip.txt \
+ && rm -rf /tmp/oslo.messaging \
+ && apk del .oslo-messaging-tools; \
+    fi
+
 CMD ["cinder-api"]
