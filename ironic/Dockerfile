@@ -62,6 +62,10 @@ RUN if [ -s /etc/image_info/packages.txt ]; then \
 # A patch that stops applying fails the build on purpose: rebase it, or drop it
 # once merged.
 COPY ironic/patches/ironic/ /tmp/patches/ironic/
+# Fork addition: hardware type "incus", which installs and erases Incus
+# instances through sushy-tools. It has to be enabled in ironic.conf.
+ARG IRONIC_INCUS_DRIVER_REPO=https://github.com/fivetime/ironic-incus-driver
+ARG IRONIC_INCUS_DRIVER_REF=12b58712b79b9f125e55646d6767c6f4ef59e578
 RUN sed -i '/^ironic===/d' /upper-constraints.txt \
     && git clone --filter=blob:none -b ${IRONIC_REF} ${IRONIC_REPO} /tmp/ironic \
     && release=${IRONIC_REF#stable/} \
@@ -77,6 +81,8 @@ RUN sed -i '/^ironic===/d' /upper-constraints.txt \
          -c /upper-constraints.txt \
          -r /etc/image_info/python_packages.txt \
          /tmp/ironic \
+    && uv pip install --no-deps \
+         "git+${IRONIC_INCUS_DRIVER_REPO}@${IRONIC_INCUS_DRIVER_REF}" \
     && git -C /tmp/ironic log --oneline -1 > /etc/image_info/project.txt \
     && rm -rf /tmp/ironic \
     && uv pip freeze > /etc/image_info/pip.txt
