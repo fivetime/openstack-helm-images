@@ -5,8 +5,8 @@
 ARG ALPINE_VERSION=3.24
 FROM docker.io/library/alpine:${ALPINE_VERSION} AS build
 ARG SUSHY_TOOLS_REPO=https://github.com/fivetime/openstack-sushy-tools.git
-ARG SUSHY_TOOLS_REF=3366f94b2d529d458263734ac23270e2a760ad6a
-ARG SUSHY_TOOLS_VERSION=2.2.1.dev14
+ARG SUSHY_TOOLS_REF=68f7bb75182fc763f21ba537a6305521e939267a
+ARG SUSHY_TOOLS_VERSION=2.2.1.dev17
 ARG INCUS_SDK_REPO=https://github.com/fivetime/incus-python-sdk.git
 ARG INCUS_SDK_REF=c172c79340fdf324c97de21a43fc38eebedb72f9
 RUN apk add --no-cache git python3 py3-pip py3-pbr py3-setuptools py3-wheel \
