@@ -5,8 +5,10 @@ FROM ${BASE_VENV_BUILDER} AS build
 
 ENV PATH=/var/lib/openstack/bin:$PATH
 
-ARG KURYR_LIBNETWORK_REPO=https://opendev.org/openstack/kuryr-libnetwork
-ARG KURYR_LIBNETWORK_REF=stable/2026.2
+# From our fork: stable/2026.2, and hosts that create a subnetpool of the
+# same subnet at the same time no longer break the network for all of them.
+ARG KURYR_LIBNETWORK_REPO=https://github.com/fivetime/kuryr-libnetwork
+ARG KURYR_LIBNETWORK_REF=fivetime/2026.2
 # kuryr-lib from our fork: binding scripts run with set -e so a failed
 # ovs-vsctl fails the binding instead of silently leaving the port DOWN
 ARG KURYR_LIB_REPO=https://github.com/fivetime/openstack-kuryr
@@ -36,6 +38,11 @@ RUN if [ -s /etc/image_info/packages.txt ]; then \
         && DEBIAN_FRONTEND=noninteractive xargs apt-get install -y --no-install-recommends < /etc/image_info/packages.txt \
         && rm -rf /var/lib/apt/lists/*; \
     fi
+
+# Read again by every build: when a branch moves, the layers below are not
+# taken from the cache.
+ADD https://api.github.com/repos/fivetime/kuryr-libnetwork/git/refs/heads/fivetime/2026.2 /tmp/kuryr-libnetwork.ref
+ADD https://api.github.com/repos/fivetime/openstack-kuryr/git/refs/heads/master /tmp/kuryr-lib.ref
 
 RUN sed -i -e '/^kuryr-libnetwork===/d' -e '/^kuryr-lib===/d' /upper-constraints.txt \
     && git clone --filter=blob:none -b ${KURYR_LIBNETWORK_REF} ${KURYR_LIBNETWORK_REPO} /tmp/kuryr-libnetwork \

@@ -1,17 +1,17 @@
 ---
 # Fork-only Kuryr-libnetwork (Docker libnetwork driver) image. Upstream openstack-helm-images has
-# no kuryr-libnetwork; we build a loci-style image from the upstream stable branch. It uses
+# no kuryr-libnetwork; we build a loci-style image from our fork. It uses
 # neither oslo.db nor oslo.messaging, so .github/scripts/check_driver_packages.py asks no
 # database or Kafka driver of it.
 #
 # Built for 2026.2 (Python 3.14, Ubuntu 26.04) only, like zun and senlin.
-# stable/2026.2 carries no code change over stable/2026.1; what changes is
-# the base and the constraints. The last 2026.1-ubuntu_noble image stays in
+# The fork's branch fivetime/2026.2 is stable/2026.2 plus one fix: several
+# subnetpools of one subnet are accepted. The last 2026.1-ubuntu_noble image stays in
 # the registry for a rollback. The airshipit bases are amd64-only.
 
 - job:
     name: build-local-kuryr-libnetwork
-    description: Build the Kuryr-libnetwork image from the upstream stable branch.
+    description: Build the Kuryr-libnetwork image from our fork of the stable branch.
     vars:
       container_images:
         - context: .
@@ -25,4 +25,4 @@
           build_args:
             - BASE_VENV_BUILDER=quay.io/airshipit/venv_builder:2026.2-ubuntu_resolute
             - BASE_RUNTIME=quay.io/airshipit/base:2026.2-ubuntu_resolute
-            - KURYR_LIBNETWORK_REF=stable/2026.2
+            - KURYR_LIBNETWORK_REF=fivetime/2026.2
