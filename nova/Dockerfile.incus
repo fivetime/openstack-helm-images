@@ -10,7 +10,7 @@ ENV PATH=/var/lib/openstack/bin:$PATH
 ARG NOVA_REPO=https://opendev.org/openstack/nova
 ARG NOVA_REF=b2cb4bd061c163fcf25c386effb680d5264af246
 ARG NOVA_INCUS_REPO=https://github.com/fivetime/nova-incus-driver.git
-ARG NOVA_INCUS_REF=c6d4331dddfaec90eec5a95dbe99f939a2a3420d
+ARG NOVA_INCUS_REF=782c07f8b2ab840f887e5cafe31719bea7a81e1a
 ARG INCUS_SDK_REPO=https://github.com/fivetime/incus-python-sdk.git
 ARG INCUS_SDK_REF=c172c79340fdf324c97de21a43fc38eebedb72f9
 # etcd3gw with user/password authentication for the ID-map registry; no
