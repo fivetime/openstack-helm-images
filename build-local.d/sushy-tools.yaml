@@ -12,5 +12,5 @@
           arch: [linux/amd64, linux/arm64]
           tags: [latest]
           build_args:
-            - SUSHY_TOOLS_REF=68f7bb75182fc763f21ba537a6305521e939267a
+            - SUSHY_TOOLS_REF=c28780172609dd28390db072a16696008075f543
             - INCUS_SDK_REF=c172c79340fdf324c97de21a43fc38eebedb72f9
