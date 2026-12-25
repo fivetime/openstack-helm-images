@@ -56,20 +56,23 @@
             - "FROM='public.ecr.aws/ubuntu/ubuntu:resolute'"
             - "REQUIREMENTS_REF=stable/2026.2"
             - "SETUPTOOLS_CONSTRAINT=''"
-            # fivetime: oslo.messaging with rabbit_server_queues_ttl (per-server
-            # RPC queues that expire; abandoned upstream, +/1008824, for a
-            # RabbitMQ policy, and no longer set), delete_rpc_server_queues
-            # (remove the queues of a topic that is not used again,
-            # review.opendev.org/c/openstack/oslo.messaging/+/1008831), and the
-            # prefetch count set before each consume (a channel error reopens
-            # the channel without it, and a stream fanout queue then refuses
-            # the consumer). Every
+            # fivetime: oslo.messaging from the fivetime/master branch of our
+            # fork, tag 2026.12.25: upstream master 6d66495b plus
+            # cleanup_rpc_server (remove the queues of a topic that is not used
+            # again, review.opendev.org/c/openstack/oslo.messaging/+/1008831),
+            # the prefetch count set before each consume (a channel error
+            # reopens the channel without it, and a stream fanout queue then
+            # refuses the consumer), and the consumers of a listener cancelled
+            # when it stops (a cast that arrived at that moment was
+            # acknowledged and lost). Every
             # 2026.2 service image is built FROM this venv_builder
             # (zuul_to_matrix.py points them at it), so they all get them.
-            # Drop these two lines once a release that has the last two is in the
+            # The version comes from the nearest tag: tag a new pin with its
+            # date, no leading zeros (PEP 440 drops them).
+            # Drop these two lines once a release that has all three is in the
             # stable/2026.2 constraints.
             - "OSLO_MESSAGING_REPO=https://github.com/fivetime/oslo.messaging"
-            - "OSLO_MESSAGING_REF=eff455ec2af5cadb59fd1db071276439da400181"
+            - "OSLO_MESSAGING_REF=348db91c1bf8fcf084c36b6a89b965cdfd6d98b3"
     # Run only when the venv builder image or an image built on it changes.
     # The infra images (apache-httpd, libvirt, mariadb, openvswitch, ...)
     # do not use it. A new image built on it must be added to the list.
