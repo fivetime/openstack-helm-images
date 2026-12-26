@@ -11,11 +11,17 @@ FROM alpine:${ALPINE_VERSION} AS build
 ENV PATH=/var/lib/openstack/bin:$PATH
 
 ARG NOVA_REPO=https://opendev.org/openstack/nova
-ARG NOVA_REF=8df1922926ddf949d681e10670dba7bc731701d3
+ARG NOVA_REF=9aad107b7cfa742e205acfa500ea07bfb6305efc
 ARG NOVA_KATA_REPO=https://github.com/fivetime/openstack-nova-kata.git
 ARG NOVA_KATA_REF
 ARG REQUIREMENTS_REPO=https://opendev.org/openstack/requirements
 ARG REQUIREMENTS_REF=bab6cd8e3b9a5ac61b98aa7016c7d98b3000a8ac
+# oslo.messaging as the venv_builder of the other 2026.2 images has it (see
+# zuul.d/venv_builder.yaml): this image is not built from that one, so it
+# builds the same commit under the same version, the nearest tag plus the
+# commit. Empty leaves the version of the constraints.
+ARG OSLO_MESSAGING_REPO=https://github.com/fivetime/oslo.messaging
+ARG OSLO_MESSAGING_REF=348db91c1bf8fcf084c36b6a89b965cdfd6d98b3
 # See Dockerfile.incus: confluent-kafka on Alpine's librdkafka 2.14 line.
 ARG CONFLUENT_KAFKA_SERIES=2.14
 COPY nova/patches/nova/2026.2/ /tmp/nova-release-patches/
@@ -54,6 +60,18 @@ RUN --mount=type=secret,id=src_repo_token \
         -e '/^pyOpenSSL===/d' \
         -e '/^confluent-kafka===/d' \
         /tmp/upper-constraints.txt \
+ && mkdir -p /tmp/wheels \
+ && if [ -n "${OSLO_MESSAGING_REF}" ]; then \
+        git clone --filter=blob:none "${OSLO_MESSAGING_REPO}" /tmp/oslo.messaging; \
+        git -C /tmp/oslo.messaging checkout --detach "${OSLO_MESSAGING_REF}"; \
+        version="$(git -C /tmp/oslo.messaging describe --tags --abbrev=0)+g$(git -C /tmp/oslo.messaging rev-parse --short=8 HEAD)"; \
+        PBR_VERSION="${version}" /var/lib/openstack/bin/pip wheel --no-cache-dir \
+            --no-deps -w /tmp/wheels /tmp/oslo.messaging; \
+        ls "/tmp/wheels/oslo_messaging-${version}-"*.whl; \
+        grep -q '^oslo.messaging===' /tmp/upper-constraints.txt; \
+        sed -i "s|^oslo.messaging===.*|oslo.messaging===${version}|" \
+            /tmp/upper-constraints.txt; \
+    fi \
  && git -C /tmp/nova apply \
         /tmp/nova-release-patches/0001-decide-osprofiler-tracing-after-config.patch \
  && test -z "$(find /tmp/nova-kata/patches/nova -name '*.patch')" \
@@ -62,7 +80,7 @@ RUN --mount=type=secret,id=src_repo_token \
  && find /tmp/nova/nova/virt/kata -name '__pycache__' -prune -exec rm -rf {} + \
  && git -C /tmp/nova add -f nova/virt/kata \
  && /var/lib/openstack/bin/pip install --no-cache-dir \
-        -c /tmp/upper-constraints.txt \
+        -c /tmp/upper-constraints.txt --find-links /tmp/wheels \
         'cryptography==46.0.5' 'pyOpenSSL==25.3.0' \
         osprofiler opentelemetry-sdk opentelemetry-exporter-otlp-proto-http \
         "confluent-kafka~=${CONFLUENT_KAFKA_SERIES}.0" \
@@ -77,6 +95,7 @@ RUN --mount=type=secret,id=src_repo_token \
         printf 'requirements '; \
         git -C /tmp/requirements log --oneline -1; \
     } > /etc/image_info/project.txt \
+ && /var/lib/openstack/bin/pip check \
  && /var/lib/openstack/bin/pip freeze > /etc/image_info/pip.txt \
  && cp /tmp/upper-constraints.txt /upper-constraints.txt \
  && find /var/lib/openstack -name '*.pyc' -delete \
