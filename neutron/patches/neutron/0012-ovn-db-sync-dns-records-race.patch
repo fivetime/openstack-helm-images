@@ -1,0 +1,188 @@
+diff --git a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/commands.py b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/commands.py
+index d2a752fbe2..0de05dce58 100644
+--- a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/commands.py
++++ b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/commands.py
+@@ -1231,6 +1231,36 @@ class UpdateDnsRecordsCommand(command.BaseCommand):
+             dns.records = records
+ 
+ 
++class ReplaceDnsRecordsCommand(command.BaseCommand):
++    """Set the records of a DNS row if they still have the expected value.
++
++    ``result`` is True if the records were set. It is False, and nothing is
++    written, if the row is gone or if the records are not ``current``: the new
++    records were calculated from an older state and must be calculated again.
++    """
++
++    def __init__(self, api, dns_uuid, current, records):
++        super().__init__(api)
++        self.dns_uuid = dns_uuid
++        self.current = current
++        self.records = records
++
++    def run_idl(self, txn):
++        self.result = False
++        try:
++            dns = self.api.lookup('DNS', self.dns_uuid)
++        except idlutils.RowNotFound:
++            return
++
++        # If the column changes before the commit, the transaction is retried
++        # and this method is called again with the new value.
++        dns.verify('records')
++        if dns.records != self.current:
++            return
++        dns.records = self.records
++        self.result = True
++
++
+ class CheckRevisionNumberCommand(command.BaseCommand):
+ 
+     def __init__(self, api, name, resource, resource_type, if_exists):
+diff --git a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/impl_idl_ovn.py b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/impl_idl_ovn.py
+index 0deb47b9c5..b948af6cb0 100644
+--- a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/impl_idl_ovn.py
++++ b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/impl_idl_ovn.py
+@@ -917,6 +917,9 @@ class OvsdbNbOvnIdl(nb_impl_idl.OvnNbApiIdlImpl, Backend):
+         return cmd.UpdateDnsRecordsCommand(self, dns_uuid, add=add,
+                                            remove=remove, replace=replace)
+ 
++    def dns_replace_records(self, dns_uuid, current, records):
++        return cmd.ReplaceDnsRecordsCommand(self, dns_uuid, current, records)
++
+     def get_ls_and_dns_record(self, lswitch_name):
+         ls = self.get_lswitch(lswitch_name)
+         if not ls:
+diff --git a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_db_sync.py b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_db_sync.py
+index f2c1c8640d..1e31886bd4 100644
+--- a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_db_sync.py
++++ b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_db_sync.py
+@@ -58,6 +58,10 @@ ROUTER_PORT_OWNERS = [constants.DEVICE_OWNER_ROUTER_INTF,
+ RESOURCE_DELETED_EXCEPTIONS = (n_exc.NotFound,
+                                db_rev.StandardAttributeIDNotFound)
+ 
++# Times the DNS records of a network are calculated again if they change while
++# they are being synchronized.
++DNS_RECORDS_SYNC_RETRIES = 5
++
+ 
+ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
+     """Synchronizer class for NB."""
+@@ -1920,18 +1924,43 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
+         if self.mode != n_lib_ovn_const.OVN_DB_SYNC_MODE_REPAIR:
+             return
+         LOG.debug('OVN-NB Sync port DNS records started @ %s', datetime.now())
++        dns_records = self._get_dns_records(ctx)
++        # A network without ports with a DNS name could have leftovers. The
++        # other rows, e.g. of a segment of a routed network, are not touched.
++        ls_names = {
++            row.external_ids.get('ls_name') for row in
++            self.ovn_nb_api.db_list_rows('DNS').execute(check_error=True)
++            if row.records}
++        for network in self.core_plugin.get_networks(ctx):
++            if utils.ovn_name(network['id']) in ls_names:
++                dns_records.setdefault(network['id'], {})
++
++        for network_id, network_dns_records in dns_records.items():
++            self._set_dns_records(ctx, network_id, network_dns_records)
++
++        for network in self._get_internal_dns_disabled_networks(ctx).values():
++            self._ovn_client.remove_network_dns_records(ctx, network)
++
++        LOG.debug('OVN-NB Sync port DNS records completed @ %s',
++                  datetime.now())
++
++    def _get_internal_dns_disabled_networks(self, ctx):
++        return {
++            network['id']: network
++            for network in self.core_plugin.get_networks(ctx)
++            if not network.get(ni_dns_apidef.INTERNAL_DNS_ENABLED, True)}
++
++    def _get_dns_records(self, ctx, filters=None):
++        """Return the DNS records of the Neutron ports, by network ID."""
+         # Ignore the floating ip ports with device_owner set to
+         # constants.DEVICE_OWNER_FLOATINGIP
+         db_ports = [port for port in
+-                    self.core_plugin.get_ports(ctx) if not
++                    self.core_plugin.get_ports(ctx, filters=filters) if not
+                     port.get('device_owner', '').startswith(
+                         constants.DEVICE_OWNER_FLOATINGIP)]
+         # NOTE: the records of a network with the internal DNS resolution
+         # disabled must not be written back, and any leftover must go.
+-        disabled_networks = {
+-            network['id']: network
+-            for network in self.core_plugin.get_networks(ctx)
+-            if not network.get(ni_dns_apidef.INTERNAL_DNS_ENABLED, True)}
++        disabled_networks = self._get_internal_dns_disabled_networks(ctx)
+         dns_records = {}
+         for port in db_ports:
+             if port['network_id'] in disabled_networks:
+@@ -1942,29 +1971,49 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
+                     dns_records[port['network_id']] = {}
+                 utils.merge_dns_records(dns_records[port['network_id']],
+                                         port_dns_records)
++        return dns_records
+ 
+-        for network_id, port_dns_records in dns_records.items():
+-            self._set_dns_records(network_id, port_dns_records)
+-
+-        for network in disabled_networks.values():
+-            self._ovn_client.remove_network_dns_records(ctx, network)
++    def _set_dns_records(self, ctx, network_id, dns_records):
++        """Set the DNS records of a network in the OVN DB.
+ 
+-        LOG.debug('OVN-NB Sync port DNS records completed @ %s',
+-                  datetime.now())
+-
+-    def _set_dns_records(self, network_id, dns_records):
++        ``dns_records`` were calculated from the ports read before. If the
++        OVN DB does not match, a port could have been created, updated or
++        deleted since then, and its records must not be reverted. The ports of
++        the network are read again after the OVN DB records, and the new
++        records are written only if the OVN DB records did not change.
++        """
+         lswitch_name = utils.ovn_name(network_id)
+-        ls, ls_dns_record = self.ovn_nb_api.get_ls_and_dns_record(lswitch_name)
+-
+-        with self.ovn_nb_api.transaction(check_error=True) as txn:
++        for _attempt in range(DNS_RECORDS_SYNC_RETRIES):
++            ls, ls_dns_record = self.ovn_nb_api.get_ls_and_dns_record(
++                lswitch_name)
+             if not ls_dns_record:
+-                dns_add_txn = txn.add(self.ovn_nb_api.dns_add(
+-                    external_ids={'ls_name': ls.name}, records=dns_records))
+-                txn.add(self.ovn_nb_api.ls_set_dns_records(ls.uuid,
+-                                                           dns_add_txn))
+-            else:
+-                txn.add(self.ovn_nb_api.dns_set_records(ls_dns_record.uuid,
+-                                                        **dns_records))
++                dns_records = self._get_dns_records(
++                    ctx, filters={'network_id': [network_id]}).get(network_id)
++                if not dns_records:
++                    return
++                with self.ovn_nb_api.transaction(check_error=True) as txn:
++                    dns_add_txn = txn.add(self.ovn_nb_api.dns_add(
++                        external_ids={'ls_name': ls.name},
++                        records=dns_records))
++                    txn.add(self.ovn_nb_api.ls_set_dns_records(ls.uuid,
++                                                               dns_add_txn))
++                return
++
++            current = dict(ls_dns_record.records)
++            if current == dns_records:
++                return
++            dns_records = self._get_dns_records(
++                ctx, filters={'network_id': [network_id]}).get(network_id, {})
++            if current == dns_records:
++                return
++            if self.ovn_nb_api.dns_replace_records(
++                    ls_dns_record.uuid, current, dns_records).execute(
++                        check_error=True):
++                return
++
++        LOG.warning('The DNS records of network %s kept changing while they '
++                    'were being synchronized, they were not repaired',
++                    network_id)
+ 
+     def sync_port_qos_policies(self, ctx):
+         """Sync port QoS policies.
