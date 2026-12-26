@@ -24,9 +24,9 @@
             - BASE_RUNTIME=quay.io/airshipit/base:2026.2-ubuntu_resolute
             - QINLING_REPO=https://github.com/fivetime/openstack-qinling
             # The repository is private: name the release tag (or commit)
-            # to build, the same in all four images and the Dockerfiles'
+            # to build, the same in all the images and the Dockerfiles'
             # defaults (checked). Bump them to build newer code.
-            - QINLING_REF=17.2.12
+            - QINLING_REF=17.3.0
         - context: qinling
           repository: openstackhelm/qinling-runtime-python3
           container_filename: Dockerfile.python3
@@ -36,7 +36,7 @@
           tags:
             - 2026.2-python3.14
           build_args:
-            - QINLING_REF=17.2.12
+            - QINLING_REF=17.3.0
         - context: qinling
           repository: openstackhelm/qinling-runtime-nodejs
           container_filename: Dockerfile.nodejs
@@ -46,7 +46,29 @@
           tags:
             - 2026.2-node22
           build_args:
-            - QINLING_REF=17.2.12
+            - NODE_IMAGE=docker.io/library/node:22-alpine
+            - QINLING_REF=17.3.0
+        - context: qinling
+          repository: openstackhelm/qinling-runtime-nodejs
+          container_filename: Dockerfile.nodejs
+          synthesize_master: false
+          arch:
+            - linux/amd64
+          tags:
+            - 2026.2-node24
+          build_args:
+            - NODE_IMAGE=docker.io/library/node:24-alpine
+            - QINLING_REF=17.3.0
+        - context: qinling
+          repository: openstackhelm/qinling-runtime-binary
+          container_filename: Dockerfile.binary
+          synthesize_master: false
+          arch:
+            - linux/amd64
+          tags:
+            - 2026.2-debian13
+          build_args:
+            - QINLING_REF=17.3.0
         - context: qinling
           repository: openstackhelm/qinling-sidecar
           container_filename: Dockerfile.sidecar
@@ -56,4 +78,4 @@
           tags:
             - 2026.2-python3.14
           build_args:
-            - QINLING_REF=17.2.12
+            - QINLING_REF=17.3.0

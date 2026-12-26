@@ -1,13 +1,13 @@
 # syntax=docker/dockerfile:1
 # The nodejs runtime of Qinling, built from runtimes/nodejs of the fork
 # (fivetime/openstack-qinling), which also has a Dockerfile for local builds;
-# keep the two alike.
+# keep the two alike. NODE_IMAGE makes it Node.js 22 or 24.
 ARG GIT_IMAGE=docker.io/library/alpine:3.22
-ARG NODE_IMAGE=docker.io/library/node:22-alpine
+ARG NODE_IMAGE=docker.io/library/node:24-alpine
 
 FROM ${GIT_IMAGE} AS src
 ARG QINLING_REPO=https://github.com/fivetime/openstack-qinling
-ARG QINLING_REF=17.2.12
+ARG QINLING_REF=17.3.0
 # The repository is private: CI supplies src_repo_token as a BuildKit
 # secret, used only inside this RUN and this stage.
 RUN --mount=type=secret,id=src_repo_token \
@@ -28,7 +28,7 @@ COPY --from=src /src/project.txt /etc/qinling-runtime-project.txt
 WORKDIR /usr/src/app
 COPY --from=src /src/runtimes/nodejs/package.json /src/runtimes/nodejs/package-lock.json /usr/src/app/
 RUN npm ci --omit=dev && npm cache clean --force
-COPY --from=src /src/runtimes/nodejs/server.js /usr/src/app/server.js
+COPY --from=src /src/runtimes/nodejs/server.js /src/runtimes/nodejs/session.js /usr/src/app/
 # Hands executions to the worker where the engine cannot reach it (Zun).
 COPY --from=src /src/runtimes/nodejs/qinling-invoke /usr/local/bin/qinling-invoke
 
