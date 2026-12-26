@@ -1,0 +1,290 @@
+diff --git a/neutron/common/ovn/utils.py b/neutron/common/ovn/utils.py
+index 4a8fdfac10..541503f1e9 100644
+--- a/neutron/common/ovn/utils.py
++++ b/neutron/common/ovn/utils.py
+@@ -247,6 +247,20 @@ def ovn_context(txn_var_name='txn', idl_var_name='idl'):
+     return decorator
+ 
+ 
++def merge_dns_records(records, new_records):
++    """Add ``new_records`` to the OVN DNS ``records``, in place.
++
++    A record value is a list of items separated by spaces. Several ports of a
++    network can use the same host name, the name then resolves to the
++    addresses of all of them. The items are sorted as strings, not as
++    addresses, only to have the same value whatever the order the ports are
++    processed in.
++    """
++    for name, value in new_records.items():
++        items = set(records.get(name, '').split()) | set(value.split())
++        records[name] = ' '.join(sorted(items))
++
++
+ def ovn_name(id):
+     # The name of the OVN entry will be neutron-<UUID>
+     # This is due to the fact that the OVN application checks if the name
+diff --git a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/commands.py b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/commands.py
+index b90c9b3a47..d2a752fbe2 100644
+--- a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/commands.py
++++ b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/commands.py
+@@ -1186,6 +1186,51 @@ class SetNATRuleInLRouterCommand(command.BaseCommand):
+                 break
+ 
+ 
++class UpdateDnsRecordsCommand(command.BaseCommand):
++    """Update some records of a DNS row without overwriting the others.
++
++    The value of a record is a list of items separated by spaces; a host name
++    used by several ports has the addresses of all of them. This command only
++    removes or adds the given items, reading the current value inside the
++    transaction:
++
++    * ``remove``: the items are removed from the records; a record left
++      without items is deleted.
++    * ``add``: the items are added to the records, that are created if needed.
++    * ``replace``: the records are set to the given value.
++    """
++
++    def __init__(self, api, dns_uuid, add=None, remove=None, replace=None):
++        super().__init__(api)
++        self.dns_uuid = dns_uuid
++        self.add = add or {}
++        self.remove = remove or {}
++        self.replace = replace or {}
++
++    def run_idl(self, txn):
++        try:
++            dns = self.api.lookup('DNS', self.dns_uuid)
++        except idlutils.RowNotFound:
++            # The DNS row is deleted with its logical switch.
++            return
++
++        # The new value depends on the current one.
++        dns.verify('records')
++        records = dict(dns.records)
++        for name, value in self.remove.items():
++            if name not in records:
++                continue
++            items = set(records[name].split()) - set(value.split())
++            if items:
++                records[name] = ' '.join(sorted(items))
++            else:
++                del records[name]
++        utils.merge_dns_records(records, self.add)
++        records.update(self.replace)
++        if records != dns.records:
++            dns.records = records
++
++
+ class CheckRevisionNumberCommand(command.BaseCommand):
+ 
+     def __init__(self, api, name, resource, resource_type, if_exists):
+diff --git a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/impl_idl_ovn.py b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/impl_idl_ovn.py
+index 49ddda0c51..0deb47b9c5 100644
+--- a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/impl_idl_ovn.py
++++ b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/impl_idl_ovn.py
+@@ -912,6 +912,11 @@ class OvsdbNbOvnIdl(nb_impl_idl.OvnNbApiIdlImpl, Backend):
+         except idlutils.RowNotFound:
+             return None
+ 
++    def dns_update_records(self, dns_uuid, add=None, remove=None,
++                           replace=None):
++        return cmd.UpdateDnsRecordsCommand(self, dns_uuid, add=add,
++                                           remove=remove, replace=replace)
++
+     def get_ls_and_dns_record(self, lswitch_name):
+         ls = self.get_lswitch(lswitch_name)
+         if not ls:
+diff --git a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_client.py b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_client.py
+index f004509e2f..8f1f0c0bea 100644
+--- a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_client.py
++++ b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_client.py
+@@ -3525,7 +3525,8 @@ class OVNClient:
+             ls_name = ls_names[0] if needs_lswitch else (
+                 self._get_port_segment_ls_name(port))
+             if ls_name:
+-                records_by_ls.setdefault(ls_name, {}).update(
++                utils.merge_dns_records(
++                    records_by_ls.setdefault(ls_name, {}),
+                     self.get_port_dns_records(port))
+ 
+         for ls_name, records in records_by_ls.items():
+@@ -3550,8 +3551,10 @@ class OVNClient:
+             ovn_const.OVN_PORT_SEGMENT_EXT_ID_KEY) if ovn_port else None
+         return utils.ovn_name(segment_id) if segment_id else None
+ 
+-    def get_port_dns_records(self, port):
+-        port_dns_records = {}
++    def _get_port_dns_records(self, port):
++        """Return the host records and the reverse records of a port."""
++        host_records = {}
++        ptr_records = {}
+         net = port.get('network', {})
+         net_dns_domain = net.get('dns_domain', '').rstrip('.')
+ 
+@@ -3559,40 +3562,46 @@ class OVNClient:
+             hostname = dns_assignment['hostname']
+             fqdn = dns_assignment['fqdn'].rstrip('.')
+             net_dns_fqdn = hostname + '.' + net_dns_domain
+-            if hostname not in port_dns_records:
+-                port_dns_records[hostname] = dns_assignment['ip_address']
++            if hostname not in host_records:
++                host_records[hostname] = dns_assignment['ip_address']
+                 if net_dns_domain and net_dns_fqdn != fqdn:
+-                    port_dns_records[net_dns_fqdn] = (
++                    host_records[net_dns_fqdn] = (
+                         dns_assignment['ip_address'])
+             else:
+-                port_dns_records[hostname] += " " + (
++                host_records[hostname] += " " + (
+                     dns_assignment['ip_address'])
+                 if net_dns_domain and net_dns_fqdn != fqdn:
+-                    port_dns_records[hostname + '.' + net_dns_domain] += (
++                    host_records[hostname + '.' + net_dns_domain] += (
+                         " " + dns_assignment['ip_address'])
+ 
+-            if fqdn not in port_dns_records:
+-                port_dns_records[fqdn] = dns_assignment['ip_address']
++            if fqdn not in host_records:
++                host_records[fqdn] = dns_assignment['ip_address']
+             else:
+-                port_dns_records[fqdn] += " " + dns_assignment['ip_address']
++                host_records[fqdn] += " " + dns_assignment['ip_address']
+             # Add reverse DNS entries for port only for fqdn
+-            for ip in port_dns_records[fqdn].split(" "):
++            for ip in host_records[fqdn].split(" "):
+                 ptr_record = netaddr.IPAddress(ip).reverse_dns.rstrip(".")
+-                port_dns_records[ptr_record] = fqdn
++                ptr_records[ptr_record] = fqdn
++
++        return host_records, ptr_records
+ 
+-        return port_dns_records
++    def get_port_dns_records(self, port):
++        host_records, ptr_records = self._get_port_dns_records(port)
++        return {**host_records, **ptr_records}
+ 
+     def add_txns_to_sync_port_dns_records(self, txn, port, original_port=None,
+                                           ls_name=None):
+-        # NOTE(numans): - This implementation has certain known limitations
+-        # and that will be addressed in the future patches
+-        # https://bugs.launchpad.net/networking-ovn/+bug/1739257.
+-        # Please see the bug report for more information, but just to sum up
+-        # here
+-        #  - We will have issues if two ports have same dns name
+-        #  - If a port is deleted with dns name 'd1' and a new port is
+-        #    added with the same dns name 'd1'.
+-        records_to_add = self.get_port_dns_records(port)
++        # NOTE: a host name can be used by several ports of the network, e.g.
++        # the replicas of a service or a port replacing another one before
++        # the old one is deleted. The record has the addresses of all these
++        # ports, hence only the addresses of this port are added or removed.
++        # See https://bugs.launchpad.net/networking-ovn/+bug/1739257.
++        # An address is removed only when the port losing it is known, that
++        # is, with ``original_port`` here or the port in
++        # ``add_txns_to_remove_port_dns_records``. Otherwise, e.g. when the
++        # maintenance task fixes a port, the stale address stays in the
++        # record until the OVN DB is synchronized in repair mode.
++        host_records, ptr_records = self._get_port_dns_records(port)
+         if ls_name is not None:
+             lswitch_name = ls_name
+         else:
+@@ -3603,7 +3612,8 @@ class OVNClient:
+         # logical switch.
+         if ls_dns_record is None:
+             dns_add_txn = txn.add(self._nb_idl.dns_add(
+-                external_ids={'ls_name': ls.name}, records=records_to_add))
++                external_ids={'ls_name': ls.name},
++                records={**host_records, **ptr_records}))
+             txn.add(self._nb_idl.ls_set_dns_records(ls.uuid, dns_add_txn))
+             return
+ 
+@@ -3615,18 +3625,22 @@ class OVNClient:
+             txn.add(self._nb_idl.dns_set_options(ls_dns_record.uuid,
+                     **dns_options))
+ 
++        records_to_remove = {}
+         if original_port:
+-            old_records = self.get_port_dns_records(original_port)
+-
+-            for old_hostname, old_ips in old_records.items():
+-                if records_to_add.get(old_hostname) != old_ips:
+-                    txn.add(self._nb_idl.dns_remove_record(
+-                        ls_dns_record.uuid, old_hostname, if_exists=True))
+-
+-        for hostname, ips in records_to_add.items():
+-            if ls_dns_record.records.get(hostname) != ips:
+-                txn.add(self._nb_idl.dns_add_record(
+-                    ls_dns_record.uuid, hostname, ips))
++            old_host_records, old_ptr_records = self._get_port_dns_records(
++                original_port)
++            for hostname, old_ips in old_host_records.items():
++                ips = host_records.get(hostname, '').split()
++                removed_ips = [ip for ip in old_ips.split() if ip not in ips]
++                if removed_ips:
++                    records_to_remove[hostname] = ' '.join(removed_ips)
++            for ptr_record, old_fqdn in old_ptr_records.items():
++                if ptr_record not in ptr_records:
++                    records_to_remove[ptr_record] = old_fqdn
++
++        txn.add(self._nb_idl.dns_update_records(
++            ls_dns_record.uuid, add=host_records, remove=records_to_remove,
++            replace=ptr_records))
+ 
+     def add_txns_to_remove_port_dns_records(self, txn, port, ls_name=None):
+         if ls_name is not None:
+@@ -3638,35 +3652,11 @@ class OVNClient:
+         if ls_dns_record is None:
+             return
+ 
+-        net = port.get('network', {})
+-        net_dns_domain = net.get('dns_domain', '').rstrip('.')
+-
+-        hostnames = []
+-        ips = []
+-        for dns_assignment in port['dns_assignment']:
+-            hostname = dns_assignment['hostname']
+-            fqdn = dns_assignment['fqdn'].rstrip('.')
+-            ip = dns_assignment['ip_address']
+-            if hostname not in hostnames:
+-                hostnames.append(hostname)
+-                net_dns_fqdn = hostname + '.' + net_dns_domain
+-                if net_dns_domain and net_dns_fqdn != fqdn:
+-                    hostnames.append(net_dns_fqdn)
+-            if ip not in ips:
+-                ips.append(ip)
+-
+-            if fqdn not in hostnames:
+-                hostnames.append(fqdn)
+-
+-        for hostname in hostnames:
+-            if ls_dns_record.records.get(hostname):
+-                txn.add(self._nb_idl.dns_remove_record(
+-                    ls_dns_record.uuid, hostname, if_exists=True))
+-        for ip in ips:
+-            ptr_record = netaddr.IPAddress(ip).reverse_dns.rstrip(".")
+-            if ls_dns_record.records.get(ptr_record):
+-                txn.add(self._nb_idl.dns_remove_record(
+-                    ls_dns_record.uuid, ptr_record, if_exists=True))
++        # Only the addresses of this port are removed, another port could be
++        # using the same host name.
++        host_records, ptr_records = self._get_port_dns_records(port)
++        txn.add(self._nb_idl.dns_update_records(
++            ls_dns_record.uuid, remove={**host_records, **ptr_records}))
+ 
+     def _create_ovn_fair_meter(self, meter_name, from_reload=False, txn=None,
+                                stateless=False):
+diff --git a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_db_sync.py b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_db_sync.py
+index 3f73e17c45..f2c1c8640d 100644
+--- a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_db_sync.py
++++ b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_db_sync.py
+@@ -1940,7 +1940,8 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
+                 port_dns_records = self._ovn_client.get_port_dns_records(port)
+                 if port['network_id'] not in dns_records:
+                     dns_records[port['network_id']] = {}
+-                dns_records[port['network_id']].update(port_dns_records)
++                utils.merge_dns_records(dns_records[port['network_id']],
++                                        port_dns_records)
+ 
+         for network_id, port_dns_records in dns_records.items():
+             self._set_dns_records(network_id, port_dns_records)
