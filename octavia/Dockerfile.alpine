@@ -153,6 +153,33 @@ RUN apk add --no-cache \
  && find /var/lib/openstack -type d -name '__pycache__' -delete \
  && rm -rf /root/.cargo /root/.cache /tmp/* /var/cache/apk/* /etc/machine-id
 
+# oslo.messaging from a fork, as neutron/Dockerfile.alpine does it: the version
+# is the nearest tag plus the commit, so pip shows what is installed. Empty
+# OSLO_MESSAGING_REF (the default) keeps the release of the constraints.
+# --no-deps: nothing else may move. Only the lines of `pip check` about
+# oslo.messaging count.
+ARG OSLO_MESSAGING_REPO=
+ARG OSLO_MESSAGING_REF=
+RUN if [ -n "${OSLO_MESSAGING_REF}" ]; then \
+    apk add --no-cache --virtual .oslo-messaging-deps git \
+ && git clone --filter=blob:none "${OSLO_MESSAGING_REPO}" /tmp/oslo.messaging \
+ && git -C /tmp/oslo.messaging checkout --detach "${OSLO_MESSAGING_REF}" \
+ && version="$(git -C /tmp/oslo.messaging describe --tags --abbrev=0)+g$(git -C /tmp/oslo.messaging rev-parse --short=8 HEAD)" \
+ && PBR_VERSION="${version}" /var/lib/openstack/bin/pip install --no-cache-dir \
+        --no-deps --force-reinstall /tmp/oslo.messaging \
+ && ! /var/lib/openstack/bin/pip check | grep -i '^oslo.messaging ' \
+ && [ "$(/var/lib/openstack/bin/python3 -c 'from importlib.metadata import version; print(version("oslo.messaging"))')" = "${version}" ] \
+ && /var/lib/openstack/bin/python3 -c "import oslo_messaging, oslo_messaging._drivers.impl_rabbit, oslo_messaging._drivers.impl_kafka" \
+ && printf 'oslo.messaging %s %s@%s\n' "${version}" "${OSLO_MESSAGING_REPO}" "${OSLO_MESSAGING_REF}" \
+        >> /etc/image_info/project.txt \
+ && /var/lib/openstack/bin/pip freeze \
+        | sed "s|^oslo.messaging[ =].*|oslo.messaging==${version}|" > /etc/image_info/pip.txt \
+ && apk del .oslo-messaging-deps \
+ && find /var/lib/openstack -name '*.pyc' -delete \
+ && find /var/lib/openstack -type d -name '__pycache__' -delete \
+ && rm -rf /root/.cache /tmp/oslo.messaging; \
+    fi
+
 # OVSDB by host name: the same synchronous getaddrinfo replacement for
 # ovs.dns_resolve.resolve as the neutron Alpine image (a copy of
 # neutron/patches/ovsdb_dns.py; the build context is this directory). The
