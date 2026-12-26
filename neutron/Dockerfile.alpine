@@ -359,6 +359,15 @@ RUN SP=$(PYTHONDONTWRITEBYTECODE=1 /var/lib/openstack/bin/python3 -c "import sys
 #     is gone. Applies on top of 0009 (fivetime/openstack-neutron
 #     prod/ovn-db-sync-stacked). Upstream changes 1020476 and 1020477; drop
 #     the patch once these merge.
+#   neutron/0011-ovn-dns-records-shared-name.patch -- the OVN DNS record of a
+#     name keeps the addresses of every port of the network using it. A new
+#     port with the name of an existing one added nothing (the name still
+#     answered the old address) and deleting the old port removed the name,
+#     until neutron-ovn-db-sync-util ran. The server now adds and removes only
+#     the addresses of the port it handles, and the synchronization tool and
+#     the internal_dns_enabled restore of 0004 merge the ports of a name.
+#     Applies on top of 0004 (networking-ovn bug 1739257; fivetime/openstack-neutron
+#     fix/ovn-dns-same-name-ports); drop it once the upstream change merges.
 #   pyroute2/0001-bridge-accept-24-bit-tunnel-ids.patch -- vlan_tunnel_info
 #     silently dropped tunnel ids (VNIs) above 4094, so the OVN agent's EVPN
 #     SVD got no VLAN-to-VNI mapping and FRR saw no L3 VNI (fivetime/pyroute2
