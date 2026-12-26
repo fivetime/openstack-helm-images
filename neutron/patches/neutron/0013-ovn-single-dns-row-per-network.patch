@@ -1,0 +1,94 @@
+diff --git a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/commands.py b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/commands.py
+index 0de05dce58..04bf4f30a7 100644
+--- a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/commands.py
++++ b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/commands.py
+@@ -1231,6 +1231,38 @@ class UpdateDnsRecordsCommand(command.BaseCommand):
+             dns.records = records
+ 
+ 
++class AddLsDnsRecordsCommand(command.BaseCommand):
++    """Add records to the DNS row of a logical switch, created if needed.
++
++    Only the first records of a network need this command. Another server can
++    be adding its first records at the same time, and a logical switch must
++    have only one DNS row of its network: the row is looked for inside the
++    transaction, that is retried if ``dns_records`` changes before the commit.
++    See ``UpdateDnsRecordsCommand`` for ``add`` and ``replace``.
++    """
++
++    def __init__(self, api, lswitch, add=None, replace=None):
++        super().__init__(api)
++        self.lswitch = lswitch
++        self.add = add or {}
++        self.replace = replace or {}
++
++    def run_idl(self, txn):
++        ls = self.api.lookup('Logical_Switch', self.lswitch)
++        ls.verify('dns_records')
++        for dns in ls.dns_records:
++            if dns.external_ids.get('ls_name') == ls.name:
++                UpdateDnsRecordsCommand(
++                    self.api, dns.uuid, add=self.add,
++                    replace=self.replace).run_idl(txn)
++                return
++
++        dns = txn.insert(self.api._tables['DNS'])
++        dns.external_ids = {'ls_name': ls.name}
++        dns.records = {**self.add, **self.replace}
++        ls.addvalue('dns_records', dns.uuid)
++
++
+ class ReplaceDnsRecordsCommand(command.BaseCommand):
+     """Set the records of a DNS row if they still have the expected value.
+ 
+diff --git a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/impl_idl_ovn.py b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/impl_idl_ovn.py
+index b948af6cb0..ffde396952 100644
+--- a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/impl_idl_ovn.py
++++ b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/impl_idl_ovn.py
+@@ -917,6 +917,10 @@ class OvsdbNbOvnIdl(nb_impl_idl.OvnNbApiIdlImpl, Backend):
+         return cmd.UpdateDnsRecordsCommand(self, dns_uuid, add=add,
+                                            remove=remove, replace=replace)
+ 
++    def ls_add_dns_records(self, lswitch, add=None, replace=None):
++        return cmd.AddLsDnsRecordsCommand(self, lswitch, add=add,
++                                          replace=replace)
++
+     def dns_replace_records(self, dns_uuid, current, records):
+         return cmd.ReplaceDnsRecordsCommand(self, dns_uuid, current, records)
+ 
+diff --git a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_client.py b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_client.py
+index 8f1f0c0bea..8085960050 100644
+--- a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_client.py
++++ b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_client.py
+@@ -3611,10 +3611,8 @@ class OVNClient:
+         # If ls_dns_record is None, then we need to create a DNS row for the
+         # logical switch.
+         if ls_dns_record is None:
+-            dns_add_txn = txn.add(self._nb_idl.dns_add(
+-                external_ids={'ls_name': ls.name},
+-                records={**host_records, **ptr_records}))
+-            txn.add(self._nb_idl.ls_set_dns_records(ls.uuid, dns_add_txn))
++            txn.add(self._nb_idl.ls_add_dns_records(
++                ls.uuid, add=host_records, replace=ptr_records))
+             return
+ 
+         # Only run when options column is available
+diff --git a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_db_sync.py b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_db_sync.py
+index 1e31886bd4..7be369bf31 100644
+--- a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_db_sync.py
++++ b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_db_sync.py
+@@ -1991,12 +1991,8 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
+                     ctx, filters={'network_id': [network_id]}).get(network_id)
+                 if not dns_records:
+                     return
+-                with self.ovn_nb_api.transaction(check_error=True) as txn:
+-                    dns_add_txn = txn.add(self.ovn_nb_api.dns_add(
+-                        external_ids={'ls_name': ls.name},
+-                        records=dns_records))
+-                    txn.add(self.ovn_nb_api.ls_set_dns_records(ls.uuid,
+-                                                               dns_add_txn))
++                self.ovn_nb_api.ls_add_dns_records(
++                    ls.uuid, add=dns_records).execute(check_error=True)
+                 return
+ 
+             current = dict(ls_dns_record.records)

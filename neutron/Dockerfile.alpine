@@ -375,6 +375,12 @@ RUN SP=$(PYTHONDONTWRITEBYTECODE=1 /var/lib/openstack/bin/python3 -c "import sys
 #     records did not change, and removes the records left in a network without
 #     named ports. Applies on top of 0004, 0010 and 0011 (fivetime/openstack-neutron
 #     fix/ovn-db-sync-dns-race); drop it once the upstream change merges.
+#   neutron/0013-ovn-single-dns-row-per-network.patch -- when the first ports
+#     of a network were created at the same time, each API worker created a DNS
+#     row and the last one replaced the others: the name of the first port was
+#     lost until the next ovn-db-sync. The row is now looked for inside the
+#     transaction. Applies on top of 0012 (fivetime/openstack-neutron
+#     fix/ovn-dns-single-row); drop it once the upstream change merges.
 #   pyroute2/0001-bridge-accept-24-bit-tunnel-ids.patch -- vlan_tunnel_info
 #     silently dropped tunnel ids (VNIs) above 4094, so the OVN agent's EVPN
 #     SVD got no VLAN-to-VNI mapping and FRR saw no L3 VNI (fivetime/pyroute2
