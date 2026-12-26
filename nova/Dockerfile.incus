@@ -8,9 +8,9 @@ FROM alpine:${ALPINE_VERSION} AS build
 ENV PATH=/var/lib/openstack/bin:$PATH
 
 ARG NOVA_REPO=https://opendev.org/openstack/nova
-ARG NOVA_REF=b2cb4bd061c163fcf25c386effb680d5264af246
+ARG NOVA_REF=9aad107b7cfa742e205acfa500ea07bfb6305efc
 ARG NOVA_INCUS_REPO=https://github.com/fivetime/nova-incus-driver.git
-ARG NOVA_INCUS_REF=782c07f8b2ab840f887e5cafe31719bea7a81e1a
+ARG NOVA_INCUS_REF=750646c25e1cc62c3c852ee51b4702e9a7422f41
 ARG INCUS_SDK_REPO=https://github.com/fivetime/incus-python-sdk.git
 ARG INCUS_SDK_REF=c172c79340fdf324c97de21a43fc38eebedb72f9
 # etcd3gw with user/password authentication for the ID-map registry; no
@@ -18,6 +18,13 @@ ARG INCUS_SDK_REF=c172c79340fdf324c97de21a43fc38eebedb72f9
 ARG ETCD3GW_REPO=https://github.com/fivetime/openstack-etcd3gw.git
 ARG ETCD3GW_REF=c7b6e1e094bb141fd1240f1ce5925d5b4d2ff64d
 ARG ETCD3GW_VERSION=2.8.1.dev12
+# oslo.messaging from our fork, tag 2026.12.25: the same pin as the 2026.2
+# venv_builder (zuul.d/venv_builder.yaml), which this Alpine image is not
+# built on. Change both together. The version is the tag plus the commit, so
+# pip shows what is installed.
+ARG OSLO_MESSAGING_REPO=https://github.com/fivetime/oslo.messaging
+ARG OSLO_MESSAGING_REF=348db91c1bf8fcf084c36b6a89b965cdfd6d98b3
+ARG OSLO_MESSAGING_VERSION=2026.12.25+g348db91c
 ARG REQUIREMENTS_REPO=https://opendev.org/openstack/requirements
 ARG REQUIREMENTS_REF=bab6cd8e3b9a5ac61b98aa7016c7d98b3000a8ac
 # Notifications go to Redpanda (oslo_messaging_notifications driver kafka).
@@ -58,12 +65,14 @@ RUN --mount=type=secret,id=src_repo_token \
  && fetch_ref "${NOVA_INCUS_REPO}" "${NOVA_INCUS_REF}" /tmp/nova-incus \
  && fetch_ref "${INCUS_SDK_REPO}" "${INCUS_SDK_REF}" /tmp/incus-python-sdk \
  && fetch_ref "${ETCD3GW_REPO}" "${ETCD3GW_REF}" /tmp/etcd3gw \
+ && fetch_ref "${OSLO_MESSAGING_REPO}" "${OSLO_MESSAGING_REF}" /tmp/oslo.messaging \
  && fetch_ref "${REQUIREMENTS_REPO}" "${REQUIREMENTS_REF}" /tmp/requirements \
  && rm -f /root/.gitconfig \
  && cp /tmp/requirements/upper-constraints.txt /tmp/upper-constraints.txt \
  && sed -i \
         -e '/^nova===/d' \
         -e '/^etcd3gw===/d' \
+        -e '/^oslo.messaging===/d' \
         -e '/^nova-incus===/d' \
         -e '/^pylxd===/d' \
         -e '/^cryptography===/d' \
@@ -95,6 +104,8 @@ RUN --mount=type=secret,id=src_repo_token \
  && git -C /tmp/nova add -f nova/virt/incus \
  && PBR_VERSION="${ETCD3GW_VERSION}" /var/lib/openstack/bin/pip install \
         --no-cache-dir --no-deps /tmp/etcd3gw \
+ && PBR_VERSION="${OSLO_MESSAGING_VERSION}" /var/lib/openstack/bin/pip install \
+        --no-cache-dir --no-deps /tmp/oslo.messaging \
  && /var/lib/openstack/bin/pip install --no-cache-dir \
         -c /tmp/upper-constraints.txt \
         'cryptography==46.0.5' 'pyOpenSSL==25.3.0' \
@@ -111,6 +122,8 @@ RUN --mount=type=secret,id=src_repo_token \
  && /var/lib/openstack/bin/python -c "import tempfile, requests; from glanceclient.common import http; f = tempfile.TemporaryFile(); f.write(b'x' * 10); f.seek(0); body = http._BaseHTTPClient._chunk_body(f); headers = requests.Request('PUT', 'http://example.invalid', data=body).prepare().headers; assert headers.get('Content-Length') == '10', headers; assert 'Transfer-Encoding' not in headers, headers" \
  && /var/lib/openstack/bin/python -c "import inspect; from os_brick.initiator.connectors import rbd; attach = inspect.getsource(rbd.RBDConnector._local_attach_volume); detach = inspect.getsource(rbd.RBDConnector.disconnect_volume); assert 'root_device = self._find_root_device' in attach; assert 'noudev' not in attach; assert 'noudev' not in detach; print('os-brick host-udev RBD map/unmap OK')" \
  && /var/lib/openstack/bin/python -c "import inspect, etcd3gw; from etcd3gw.client import Etcd3Client; assert {'username', 'password_file'} <= set(inspect.signature(etcd3gw.client).parameters); assert callable(Etcd3Client.reauthenticate); print('etcd3gw user/password authentication OK')" \
+ && /var/lib/openstack/bin/pip check \
+ && /var/lib/openstack/bin/python -c "import sys; from importlib.metadata import version; import oslo_messaging, oslo_messaging._drivers.impl_rabbit, oslo_messaging._drivers.impl_kafka; assert version('oslo.messaging') == sys.argv[1], version('oslo.messaging'); assert callable(oslo_messaging.cleanup_rpc_server); print('oslo.messaging', sys.argv[1], 'OK')" "${OSLO_MESSAGING_VERSION}" \
  && mkdir -p /opt/nova-incus-runtime/usr/local/sbin /etc/image_info \
  && cp /tmp/nova-incus/tools/openstack-incus-compute-admission \
         /tmp/nova-incus/tools/openstack-incus-fence-agent-provider \
@@ -122,6 +135,8 @@ RUN --mount=type=secret,id=src_repo_token \
         printf 'incus-python-sdk '; \
         git -C /tmp/incus-python-sdk log --oneline -1; \
         printf 'etcd3gw '; git -C /tmp/etcd3gw log --oneline -1; \
+        printf 'oslo.messaging '; \
+        git -C /tmp/oslo.messaging log --oneline -1; \
         printf 'requirements '; \
         git -C /tmp/requirements log --oneline -1; \
     } > /etc/image_info/project.txt \
