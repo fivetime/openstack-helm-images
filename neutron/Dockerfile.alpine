@@ -264,6 +264,32 @@ RUN apk add --no-cache --virtual .fwaas-deps git \
  && find /var/lib/openstack -type d -name '__pycache__' -delete \
  && rm -rf /root/.cache /tmp/*
 
+# oslo.messaging from a fork, as venv_builder does it for the Ubuntu images: the
+# version is the nearest tag plus the commit, so pip shows what is installed.
+# Empty OSLO_MESSAGING_REF (the default) keeps the release of the constraints.
+# --no-deps: nothing else may move. Only the lines of `pip check` about
+# oslo.messaging count, as the --no-deps installs above leave others.
+ARG OSLO_MESSAGING_REPO=
+ARG OSLO_MESSAGING_REF=
+RUN if [ -n "${OSLO_MESSAGING_REF}" ]; then \
+    apk add --no-cache --virtual .oslo-messaging-deps git \
+ && git clone --filter=blob:none "${OSLO_MESSAGING_REPO}" /tmp/oslo.messaging \
+ && git -C /tmp/oslo.messaging checkout --detach "${OSLO_MESSAGING_REF}" \
+ && version="$(git -C /tmp/oslo.messaging describe --tags --abbrev=0)+g$(git -C /tmp/oslo.messaging rev-parse --short=8 HEAD)" \
+ && PBR_VERSION="${version}" /var/lib/openstack/bin/pip install --no-cache-dir \
+        --no-deps --force-reinstall /tmp/oslo.messaging \
+ && ! /var/lib/openstack/bin/pip check | grep -i '^oslo.messaging ' \
+ && [ "$(/var/lib/openstack/bin/python3 -c 'from importlib.metadata import version; print(version("oslo.messaging"))')" = "${version}" ] \
+ && /var/lib/openstack/bin/python3 -c "import oslo_messaging, oslo_messaging._drivers.impl_rabbit, oslo_messaging._drivers.impl_kafka" \
+ && echo "${version} ${OSLO_MESSAGING_REPO}@${OSLO_MESSAGING_REF}" > /etc/image_info/oslo.messaging.txt \
+ && /var/lib/openstack/bin/pip freeze \
+        | sed "s|^oslo.messaging[ =].*|oslo.messaging==${version}|" > /etc/image_info/pip.txt \
+ && apk del .oslo-messaging-deps \
+ && find /var/lib/openstack -name '*.pyc' -delete \
+ && find /var/lib/openstack -type d -name '__pycache__' -delete \
+ && rm -rf /root/.cache /tmp/oslo.messaging; \
+    fi
+
 # DNS 修复：把 ovs.dns_resolve.resolve 换成同步 getaddrinfo。.pth 放进 venv 的
 # site-packages，对 venv 里所有进程(neutron-server/ovn-agent/db-manage)生效，
 # 不改上游 neutron 代码。
