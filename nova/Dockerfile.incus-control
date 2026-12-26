@@ -22,14 +22,13 @@ RUN --mount=type=secret,id=src_repo_token \
 # Pinned by digest: the release tag is mutable and must not silently pull a
 # newer Nova build while this image only adds the Incus RPC object registry
 # and the control-plane patches. Our CI's nova:2026.2-ubuntu_resolute as of
-# 2026-10-26 (openstack-helm-images 9013e71, Build All Images run
-# 40273504917): Nova stable/2026.2 8df1922926 with nova/patches/nova/2026.2
+# 2026-12-25: Nova stable/2026.2 9aad107b7c with nova/patches/nova/2026.2
 # (osprofiler tracing decided after the config is parsed; 409 for a start
-# or stop that lost a task state race), Ubuntu 26.04.1, Python 3.14.4,
-# with osprofiler, the OpenTelemetry exporter and the osprofiler-otlp
-# patches (it replaces quay.io/airshipit/nova, which carries no
-# osprofiler).
-FROM ghcr.io/fivetime/openstackhelm/nova@sha256:fc02e8b58f7489a6ed295e260adc7577b1bf367a7bbc6b518f7379f4fac43611
+# or stop that lost a task state race), oslo.messaging from our fork
+# (tag 2026.12.25, 348db91c), Python 3.14, with osprofiler, the
+# OpenTelemetry exporter and the osprofiler-otlp patches (it replaces
+# quay.io/airshipit/nova, which carries no osprofiler).
+FROM ghcr.io/fivetime/openstackhelm/nova@sha256:320a00e8be9769ef318e019a6016a0457c33672b79672fba7ef567156cda6634
 
 ARG SITE_PACKAGES=/var/lib/openstack/lib/python3.14/site-packages
 
