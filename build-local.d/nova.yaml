@@ -18,7 +18,7 @@
             - 2026.2-alpine_3.24
           build_args:
             - NOVA_REF=9aad107b7cfa742e205acfa500ea07bfb6305efc
-            - NOVA_INCUS_REF=e8d56d62f116bd108ebb7df39e3c8146f7fa0f63
+            - NOVA_INCUS_REF=8320a2379cbde31fc14e964337e2b3508311b126
             - OSLO_MESSAGING_REF=348db91c1bf8fcf084c36b6a89b965cdfd6d98b3
             - OSLO_MESSAGING_VERSION=2026.12.25+g348db91c
             - ETCD3GW_REF=c7b6e1e094bb141fd1240f1ce5925d5b4d2ff64d
