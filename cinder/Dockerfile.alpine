@@ -311,6 +311,91 @@ assert MARK in open(path).read()
 print('osprofiler otlp driver: per-process provider after fork')
 EOF
 
+# osprofiler 的 otlp 驱动:不让 OpenTelemetry SDK 注册 at-fork 回调。它们在每次 fork 的子进程里启动线程,
+# processutils.execute 的子进程(带 preexec_fn,只为 exec 一条命令)也不例外;eventlet 下启动线程会切换协程,
+# 于是父进程的心跳、RPC 协程在子进程里跑起来,抢用同一条 MySQL TLS 和 RabbitMQ 连接。2026-12-26
+# cinder-volume-1@nvme-ec42 的心跳因此停掉。上一层已按进程重建 provider,不需要这些回调。
+# 与 osprofiler-otlp/patch_otlp_driver.py 的第 6 项相同(本镜像的构建上下文是 cinder/,只能内联)。
+RUN PYTHONDONTWRITEBYTECODE=1 /var/lib/openstack/bin/python3 - <<'EOF'
+import importlib
+import os
+import sys
+
+from oslo_config import cfg
+import osprofiler.drivers.otlp as m
+import osprofiler.opts  # noqa: F401  # registers the driver options on cfg.CONF
+
+path = m.__file__
+src = open(path).read()
+MARK = '# fivetime: no at-fork hooks'
+HELPER = '''\
+
+
+class _OsWithoutForkHooks:
+    """The os module as the SDK sees it, without register_at_fork."""
+
+    def __getattr__(self, name: str) -> Any:
+        if name == "register_at_fork":
+            raise AttributeError(name)
+        return getattr(os, name)
+
+
+def _new_provider(provider_cls: Any, resource: Any) -> Any:
+    # fivetime: no at-fork hooks. The SDK's hooks start threads in every
+    # forked child, also in the short-lived one of a Popen with a preexec_fn
+    # (processutils.execute always passes one). Under eventlet starting a
+    # thread switches greenthreads, so the service's own greenthreads
+    # (heartbeat, RPC) ran in that child on the parent's database and
+    # RabbitMQ connections. The SDK registers the hooks only where os has
+    # register_at_fork. notify() gives a forked process its own provider.
+    import opentelemetry.sdk._shared_internal as sdk_batch
+    import opentelemetry.sdk.trace as sdk_trace
+
+    sdk_batch.os = sdk_trace.os = _OsWithoutForkHooks()  # type: ignore
+
+    # The provider's own atexit handler would also run in forked processes,
+    # where its export thread does not exist: shut down in the owner only.
+    provider = provider_cls(resource=resource, shutdown_on_exit=False)
+    pid = os.getpid()
+
+    def _shutdown() -> None:
+        if os.getpid() == pid:
+            provider.shutdown()
+
+    atexit.register(_shutdown)
+    return provider
+'''
+if MARK not in src:
+    for old, new in (
+        ('import collections\n', 'import atexit\nimport collections\n'),
+        ('from osprofiler import exc\n',
+         'from osprofiler import exc\n' + HELPER),
+        ('set_tracer_provider(TracerProvider(resource=resource))',
+         'set_tracer_provider(\n            '
+         '_new_provider(TracerProvider, resource))'),
+        ('provider = TracerProvider(resource=self._resource)',
+         'provider = _new_provider(TracerProvider, self._resource)'),
+    ):
+        assert src.count(old) == 1, 'osprofiler otlp driver layout changed: %r' % old
+        src = src.replace(old, new, 1)
+    open(path, 'w').write(src)
+
+for k in [k for k in sys.modules if k.startswith('osprofiler.drivers.otlp')]:
+    del sys.modules[k]
+m = importlib.import_module('osprofiler.drivers.otlp')
+hooks = []
+real, os.register_at_fork = os.register_at_fork, lambda **kw: hooks.append(kw)
+try:
+    m.OTLP('otlp://127.0.0.1:9', project='p', service='s',
+           conf=cfg.CONF)._reset_after_fork()
+finally:
+    os.register_at_fork = real
+bad = [h for h in hooks if 'opentelemetry' in
+           getattr(h.get('after_in_child'), '__module__', '')]
+assert not bad, 'OpenTelemetry still registers at-fork hooks: %r' % bad
+print('osprofiler otlp driver: no at-fork hooks')
+EOF
+
 # cinder 用户/运行目录 (uid 42424，与官方 ubuntu 镜像一致；chart 以此 uid 运行容器)。
 RUN addgroup -g 42424 cinder \
  && adduser -D -H -u 42424 -G cinder -h /var/lib/cinder -s /sbin/nologin cinder \
