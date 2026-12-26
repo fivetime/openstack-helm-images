@@ -368,6 +368,13 @@ RUN SP=$(PYTHONDONTWRITEBYTECODE=1 /var/lib/openstack/bin/python3 -c "import sys
 #     the internal_dns_enabled restore of 0004 merge the ports of a name.
 #     Applies on top of 0004 (networking-ovn bug 1739257; fivetime/openstack-neutron
 #     fix/ovn-dns-same-name-ports); drop it once the upstream change merges.
+#   neutron/0012-ovn-db-sync-dns-records-race.patch -- neutron-ovn-db-sync-util
+#     replaced the DNS records of a network with the ones calculated from the
+#     ports read earlier, and dropped the name of a port registered in between
+#     until the next run. It now reads the ports again and writes only if the
+#     records did not change, and removes the records left in a network without
+#     named ports. Applies on top of 0004, 0010 and 0011 (fivetime/openstack-neutron
+#     fix/ovn-db-sync-dns-race); drop it once the upstream change merges.
 #   pyroute2/0001-bridge-accept-24-bit-tunnel-ids.patch -- vlan_tunnel_info
 #     silently dropped tunnel ids (VNIs) above 4094, so the OVN agent's EVPN
 #     SVD got no VLAN-to-VNI mapping and FRR saw no L3 VNI (fivetime/pyroute2
