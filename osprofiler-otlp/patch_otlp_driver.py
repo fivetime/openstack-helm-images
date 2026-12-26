@@ -45,13 +45,22 @@ It patches the installed osprofiler/drivers/otlp.py in place:
    profiler_otlp), osprofiler swallowed the error and every span went to
    the no-op notifier.
 
+6. Keep the SDK from registering at-fork hooks. They start threads in the
+   child of every fork, including the one processutils.execute makes just
+   to exec a command. Under eventlet that runs the service's greenthreads
+   in the child, on connections it shares with the parent: on 2026-12-26 a
+   cinder-volume backend's heartbeat stopped for good after the child read
+   from the parent's MySQL TLS connection. 2 replaces what the hooks are
+   for. With them gone the import of 1 is only a second line of defence.
+
 The script asserts the driver layout it expects, so an osprofiler release
 that changes it fails the image build instead of shipping unpatched. Images
 that use it build from the repository root. cinder/Dockerfile.alpine still
-inlines 1 and 2 (it builds from cinder/).
+inlines 1, 2 and 6 (it builds from cinder/).
 """
 
 import importlib
+import os
 import sys
 
 import osprofiler.drivers.otlp as otlp
@@ -59,6 +68,50 @@ import osprofiler.drivers.otlp as otlp
 EARLY_IMPORT = ('import concurrent.futures.thread  # noqa: F401  '
                 '# before TracerProvider registers its at-fork hook\n')
 PER_PROCESS_MARK = '# fivetime: per-process provider'
+NO_HOOKS_MARK = '# fivetime: no at-fork hooks'
+HELPER_ANCHOR = 'from osprofiler import exc\n'
+HELPER = '''\
+
+
+class _OsWithoutForkHooks:
+    """The os module as the SDK sees it, without register_at_fork."""
+
+    def __getattr__(self, name: str) -> Any:
+        if name == "register_at_fork":
+            raise AttributeError(name)
+        return getattr(os, name)
+
+
+def _new_provider(provider_cls: Any, resource: Any) -> Any:
+    # fivetime: no at-fork hooks. The SDK's hooks start threads in every
+    # forked child, also in the short-lived one of a Popen with a preexec_fn
+    # (processutils.execute always passes one). Under eventlet starting a
+    # thread switches greenthreads, so the service's own greenthreads
+    # (heartbeat, RPC) ran in that child on the parent's database and
+    # RabbitMQ connections. The SDK registers the hooks only where os has
+    # register_at_fork. notify() gives a forked process its own provider.
+    import opentelemetry.sdk._shared_internal as sdk_batch
+    import opentelemetry.sdk.trace as sdk_trace
+
+    sdk_batch.os = sdk_trace.os = _OsWithoutForkHooks()  # type: ignore
+
+    # The provider's own atexit handler would also run in forked processes,
+    # where its export thread does not exist: shut down in the owner only.
+    provider = provider_cls(resource=resource, shutdown_on_exit=False)
+    pid = os.getpid()
+
+    def _shutdown() -> None:
+        if os.getpid() == pid:
+            provider.shutdown()
+
+    atexit.register(_shutdown)
+    return provider
+'''
+GLOBAL_OLD = 'set_tracer_provider(TracerProvider(resource=resource))'
+GLOBAL_NEW = '''set_tracer_provider(
+            _new_provider(TracerProvider, resource))'''
+CHILD_OLD = 'provider = TracerProvider(resource=self._resource)'
+CHILD_NEW = 'provider = _new_provider(TracerProvider, self._resource)'
 
 PROVIDER_OLD = '''\
         exporter = OTLPSpanExporter(f"{parsed_url.geturl()}/v1/traces")
@@ -145,6 +198,24 @@ def replace_once(src, old, new):
     return src.replace(old, new, 1)
 
 
+def check_no_fork_hooks(mod, conf):
+    """Fail the build when the SDK registers its hooks some other way."""
+    hooks = []
+    real, os.register_at_fork = (
+        os.register_at_fork, lambda **kw: hooks.append(kw))
+    try:
+        driver = mod.OTLP('otlp://127.0.0.1:9', project='p', service='s',
+                          conf=conf)
+        driver._reset_after_fork()
+    finally:
+        os.register_at_fork = real
+    bad = [h for h in hooks
+           if 'opentelemetry' in
+           getattr(h.get('after_in_child'), '__module__', '')]
+    if bad:
+        sys.exit('OpenTelemetry still registers at-fork hooks: %r' % bad)
+
+
 def main():
     path = otlp.__file__
     with open(path) as f:
@@ -160,6 +231,12 @@ def main():
         src = replace_once(src, NOTIFY_OLD, NOTIFY_NEW)
         src = replace_once(src, PUSH_OLD, PUSH_NEW)
         src = replace_once(src, POP_OLD, POP_NEW)
+    if NO_HOOKS_MARK not in src:
+        src = replace_once(src, 'import collections\n',
+                           'import atexit\nimport collections\n')
+        src = replace_once(src, HELPER_ANCHOR, HELPER_ANCHOR + HELPER)
+        src = replace_once(src, GLOBAL_OLD, GLOBAL_NEW)
+        src = replace_once(src, CHILD_OLD, CHILD_NEW)
     if NAME_NEW not in src:
         src = replace_once(src, NAME_OLD, NAME_NEW)
     if src != orig:
@@ -184,8 +261,10 @@ def main():
     conf = cfg.ConfigOpts()
     importlib.import_module('osprofiler.opts').set_defaults(conf)
     assert conf.profiler_otlp.service_name_prefix is None
+    check_no_fork_hooks(mod, conf)
     print('osprofiler otlp driver: early concurrent.futures import, '
-          'per-process provider after fork, open spans by trace id, '
+          'per-process provider after fork, no at-fork hooks, '
+          'open spans by trace id, '
           'span names, driver options on any conf (%s)' % path)
 
 
