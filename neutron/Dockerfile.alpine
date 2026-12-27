@@ -393,6 +393,18 @@ RUN SP=$(PYTHONDONTWRITEBYTECODE=1 /var/lib/openstack/bin/python3 -c "import sys
 #     Docker stacks. Needs an ML2 extension driver with the dns_domain of the
 #     ports, such as dns_domain_ports. Applies on top of 0014 (same branch);
 #     drop it once the upstream change merges.
+#   neutron/0016-ovn-dns-records-ttl.patch -- the new option
+#     [ovn]dns_records_ttl sets the TTL of the OVN DNS replies, 3600 seconds
+#     by default in OVN, and the first DNS row of a network gets its options
+#     when it is created. Needs an OVN with the "ttl" option of the DNS table
+#     (after 26.09). Applies on top of 0013 and 0015 (fivetime/openstack-neutron
+#     feature/ovn-dns-ttl); drop it once the upstream change merges.
+#   neutron/0017-ovn-port-concurrent-updates.patch -- when a port was updated
+#     twice at the same time, e.g. its security groups and its dns_domain, the
+#     old values could be written back to the OVN DB. The port is now read
+#     again in that case, and deleting a port also removes its addresses from
+#     stale DNS names. Applies on top of 0016 (the branch of the 2026.2 port,
+#     backport/dns-port-race-2026.2); drop it once the upstream change merges.
 #   pyroute2/0001-bridge-accept-24-bit-tunnel-ids.patch -- vlan_tunnel_info
 #     silently dropped tunnel ids (VNIs) above 4094, so the OVN agent's EVPN
 #     SVD got no VLAN-to-VNI mapping and FRR saw no L3 VNI (fivetime/pyroute2

@@ -1,0 +1,193 @@
+diff --git a/neutron/common/ovn/constants.py b/neutron/common/ovn/constants.py
+index 6a5778c724..604ff96fca 100644
+--- a/neutron/common/ovn/constants.py
++++ b/neutron/common/ovn/constants.py
+@@ -73,6 +73,7 @@ OVN_ROUTER_PORT_EXCLUDE_LB_VIPS_GARP = 'exclude-lb-vips-from-garp'
+ OVN_DROP_PORT_GROUP_NAME = 'neutron_pg_drop'
+ OVN_ROUTER_PORT_GW_MTU_OPTION = 'gateway_mtu'
+ OVN_OWNED = 'ovn-owned'
++OVN_DNS_TTL = 'ttl'
+ 
+ OVN_PROVNET_PORT_NAME_PREFIX = 'provnet-'
+ OVN_LOCALNET_PORT_EXT_ID_KEY = 'ovn-localnet-port'
+diff --git a/neutron/conf/plugins/ml2/drivers/ovn/ovn_conf.py b/neutron/conf/plugins/ml2/drivers/ovn/ovn_conf.py
+index 3c1320a3d7..fd7f17c12e 100644
+--- a/neutron/conf/plugins/ml2/drivers/ovn/ovn_conf.py
++++ b/neutron/conf/plugins/ml2/drivers/ovn/ovn_conf.py
+@@ -179,6 +179,19 @@ ovn_opts = [
+                        "controller and it will respond to the queries for the "
+                        "records and record types known to it, else it will "
+                        "forward them to the configured DNS server(s).")),
++    cfg.IntOpt('dns_records_ttl',
++               min=0,
++               max=2147483647,
++               help=_("Time to live (TTL), in seconds, of the replies of the "
++                      "OVN internal DNS, that is, how long a client can cache "
++                      "the addresses of a port. A lower value makes the "
++                      "clients notice sooner that a name has a new address, "
++                      "but they send more queries. If this option is not set, "
++                      "the default value of OVN, 3600 seconds, is used. This "
++                      "needs an OVN version supporting the ``ttl`` option of "
++                      "the NB ``DNS`` table, added after OVN 26.09; older "
++                      "versions ignore it. The existing records are updated "
++                      "when the Neutron server is restarted.")),
+     cfg.BoolOpt('dns_records_port_domain',
+                 default=False,
+                 help=_("Whether the ``dns_domain`` of a port is used in the "
+@@ -474,6 +487,15 @@ def is_dns_records_ovn_owned():
+     return cfg.CONF.ovn.dns_records_ovn_owned
+ 
+ 
++def get_dns_records_options():
++    """Return the ``options`` of the NB ``DNS`` rows created by Neutron."""
++    options = {
++        ovn_const.OVN_OWNED: 'true' if is_dns_records_ovn_owned() else 'false'}
++    if cfg.CONF.ovn.dns_records_ttl is not None:
++        options[ovn_const.OVN_DNS_TTL] = str(cfg.CONF.ovn.dns_records_ttl)
++    return options
++
++
+ def is_dns_records_port_domain_enabled():
+     return cfg.CONF.ovn.dns_records_port_domain
+ 
+diff --git a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/commands.py b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/commands.py
+index 04bf4f30a7..652312f48b 100644
+--- a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/commands.py
++++ b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/commands.py
+@@ -1238,12 +1238,14 @@ class AddLsDnsRecordsCommand(command.BaseCommand):
+     be adding its first records at the same time, and a logical switch must
+     have only one DNS row of its network: the row is looked for inside the
+     transaction, that is retried if ``dns_records`` changes before the commit.
+-    See ``UpdateDnsRecordsCommand`` for ``add`` and ``replace``.
++    See ``UpdateDnsRecordsCommand`` for ``add`` and ``replace``. ``options``
++    is only used in a new row.
+     """
+ 
+-    def __init__(self, api, lswitch, add=None, replace=None):
++    def __init__(self, api, lswitch, add=None, replace=None, options=None):
+         super().__init__(api)
+         self.lswitch = lswitch
++        self.options = options
+         self.add = add or {}
+         self.replace = replace or {}
+ 
+@@ -1260,6 +1262,8 @@ class AddLsDnsRecordsCommand(command.BaseCommand):
+         dns = txn.insert(self.api._tables['DNS'])
+         dns.external_ids = {'ls_name': ls.name}
+         dns.records = {**self.add, **self.replace}
++        if self.options is not None:
++            dns.options = self.options
+         ls.addvalue('dns_records', dns.uuid)
+ 
+ 
+diff --git a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/impl_idl_ovn.py b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/impl_idl_ovn.py
+index ffde396952..18cd478a44 100644
+--- a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/impl_idl_ovn.py
++++ b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/impl_idl_ovn.py
+@@ -917,9 +917,10 @@ class OvsdbNbOvnIdl(nb_impl_idl.OvnNbApiIdlImpl, Backend):
+         return cmd.UpdateDnsRecordsCommand(self, dns_uuid, add=add,
+                                            remove=remove, replace=replace)
+ 
+-    def ls_add_dns_records(self, lswitch, add=None, replace=None):
++    def ls_add_dns_records(self, lswitch, add=None, replace=None,
++                           options=None):
+         return cmd.AddLsDnsRecordsCommand(self, lswitch, add=add,
+-                                          replace=replace)
++                                          replace=replace, options=options)
+ 
+     def dns_replace_records(self, dns_uuid, current, records):
+         return cmd.ReplaceDnsRecordsCommand(self, dns_uuid, current, records)
+diff --git a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/maintenance.py b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/maintenance.py
+index 612901b36d..104ba368d3 100644
+--- a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/maintenance.py
++++ b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/maintenance.py
+@@ -1337,17 +1337,17 @@ class DBInconsistenciesPeriodics(SchemaAwarePeriodicsBase):
+         run_immediately=True)
+     @log_maintenance_task(
+         start_message=(
+-            'Apply ovn_owned option on DNS records per '
++            'Apply ovn_owned and ttl options on DNS records per '
+             'configuration.'))
+     def set_ovn_owned_dns_option(self):
+-        """Set the ovn_owned option as configured for the DNS records"""
++        """Set the options as configured for the DNS records"""
+         cmds = []
+-        ovn_owned = ('true' if ovn_conf.is_dns_records_ovn_owned()
+-                     else 'false')
+-        dns_options = {ovn_const.OVN_OWNED: ovn_owned}
++        dns_options = ovn_conf.get_dns_records_options()
+         for dns in self._nb_idl.dns_list().execute(check_error=True):
+             if ('ls_name' in dns.external_ids and
+-                    dns.options.get(ovn_const.OVN_OWNED) != ovn_owned):
++                    any(dns.options.get(key) != dns_options.get(key)
++                        for key in (ovn_const.OVN_OWNED,
++                                    ovn_const.OVN_DNS_TTL))):
+                 cmds.append(self._nb_idl.dns_set_options(
+                     dns.uuid, **dns_options))
+ 
+diff --git a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_client.py b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_client.py
+index c4182806ca..de90a68909 100644
+--- a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_client.py
++++ b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_client.py
+@@ -3537,10 +3537,9 @@ class OVNClient:
+             elif ls is not None:
+                 columns = {'external_ids': {'ls_name': ls.name},
+                            'records': records}
+-                if self._nb_idl.is_col_present('DNS', 'options'):
+-                    columns['options'] = {ovn_const.OVN_OWNED: (
+-                        'true' if ovn_conf.is_dns_records_ovn_owned()
+-                        else 'false')}
++                options = self.get_dns_row_options()
++                if options is not None:
++                    columns['options'] = options
+                 dns_add_txn = txn.add(self._nb_idl.dns_add(**columns))
+                 txn.add(self._nb_idl.ls_set_dns_records(ls.uuid, dns_add_txn))
+ 
+@@ -3551,6 +3550,11 @@ class OVNClient:
+             ovn_const.OVN_PORT_SEGMENT_EXT_ID_KEY) if ovn_port else None
+         return utils.ovn_name(segment_id) if segment_id else None
+ 
++    def get_dns_row_options(self):
++        """Return the options of a new DNS row, None if OVN has no column."""
++        if self._nb_idl.is_col_present('DNS', 'options'):
++            return ovn_conf.get_dns_records_options()
++
+     def _get_port_dns_records(self, port):
+         """Return the host records and the reverse records of a port."""
+         host_records = {}
+@@ -3614,16 +3618,14 @@ class OVNClient:
+         # logical switch.
+         if ls_dns_record is None:
+             txn.add(self._nb_idl.ls_add_dns_records(
+-                ls.uuid, add=host_records, replace=ptr_records))
++                ls.uuid, add=host_records, replace=ptr_records,
++                options=self.get_dns_row_options()))
+             return
+ 
+         # Only run when options column is available
+         if hasattr(ls_dns_record, 'options'):
+-            ovn_owned = ('true' if ovn_conf.is_dns_records_ovn_owned()
+-                         else 'false')
+-            dns_options = {ovn_const.OVN_OWNED: ovn_owned}
+-            txn.add(self._nb_idl.dns_set_options(ls_dns_record.uuid,
+-                    **dns_options))
++            txn.add(self._nb_idl.dns_set_options(
++                ls_dns_record.uuid, **ovn_conf.get_dns_records_options()))
+ 
+         records_to_remove = {}
+         if original_port:
+diff --git a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_db_sync.py b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_db_sync.py
+index 2af8a657c4..ad8c3fefae 100644
+--- a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_db_sync.py
++++ b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_db_sync.py
+@@ -2000,7 +2000,9 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
+                 if not dns_records:
+                     return
+                 self.ovn_nb_api.ls_add_dns_records(
+-                    ls.uuid, add=dns_records).execute(check_error=True)
++                    ls.uuid, add=dns_records,
++                    options=self._ovn_client.get_dns_row_options()).execute(
++                        check_error=True)
+                 return
+ 
+             current = dict(ls_dns_record.records)
