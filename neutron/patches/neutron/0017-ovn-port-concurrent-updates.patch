@@ -1,0 +1,174 @@
+diff --git a/neutron/plugins/ml2/drivers/ovn/mech_driver/mech_driver.py b/neutron/plugins/ml2/drivers/ovn/mech_driver/mech_driver.py
+index 609b4b1ea2..bf5207609c 100644
+--- a/neutron/plugins/ml2/drivers/ovn/mech_driver/mech_driver.py
++++ b/neutron/plugins/ml2/drivers/ovn/mech_driver/mech_driver.py
+@@ -1026,6 +1026,27 @@ class OVNMechanismDriver(api.MechanismDriver):
+                     'device_owner': original_port['device_owner']})
+             raise OVNPortUpdateError(resource='port', msg=msg)
+ 
++    def _get_port_after_concurrent_update(self, plugin_context, port,
++                                          original_port):
++        """Return the latest port if another update was committed meanwhile.
++
++        Changing a resource related to a port, e.g. its security groups,
++        increases the revision number of the port in the DB without checking
++        the value read at the beginning of the transaction. If another update
++        was committed since then, ``port`` has the highest revision number but
++        the other attributes have the values from before that update, that must
++        not be written to the OVN DB. An update increases the number only once.
++        """
++        if (port.get('revision_number', 0) <=
++                original_port.get('revision_number', 0) + 1):
++            return port
++        LOG.debug('Port %s was updated concurrently, reading it again',
++                  port['id'])
++        latest_port = self._plugin.get_port(plugin_context.elevated(),
++                                            port['id'])
++        latest_port['network'] = port['network']
++        return latest_port
++
+     def _ovn_update_port(self, plugin_context, port, original_port,
+                          retry_on_revision_mismatch):
+         try:
+@@ -1260,6 +1281,12 @@ class OVNMechanismDriver(api.MechanismDriver):
+                 if not should_continue:
+                     return
+ 
++        try:
++            port = self._get_port_after_concurrent_update(
++                context.plugin_context, port, original_port)
++        except n_exc.PortNotFound:
++            LOG.debug('Port %s was deleted concurrently', port['id'])
++            return
+         self._ovn_update_port(context.plugin_context, port, original_port,
+                               retry_on_revision_mismatch=True)
+         self._notify_dhcp_updated(context.plugin_context, port['id'])
+diff --git a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/commands.py b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/commands.py
+index 652312f48b..84c3ca64a0 100644
+--- a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/commands.py
++++ b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/commands.py
+@@ -16,6 +16,7 @@ import abc
+ import copy
+ import uuid
+ 
++import netaddr
+ from oslo_utils import timeutils
+ from ovs.db import idl as ovs_idl
+ from ovsdbapp.backend.ovs_idl import command
+@@ -1231,6 +1232,69 @@ class UpdateDnsRecordsCommand(command.BaseCommand):
+             dns.records = records
+ 
+ 
++class RemoveAddressesFromDnsCommand(command.BaseCommand):
++    """Remove the addresses of a deleted port from the records of a DNS row.
++
++    The names of a port are removed with ``UpdateDnsRecordsCommand``. This
++    command removes the addresses from any other record, that can only be a
++    stale name of the port. An address already used by another port of the
++    logical switch is skipped, the records are the ones of the new port.
++    """
++
++    def __init__(self, api, dns_uuid, lswitch, port_id, addresses):
++        super().__init__(api)
++        self.dns_uuid = dns_uuid
++        self.lswitch = lswitch
++        self.port_id = port_id
++        self.addresses = set(addresses)
++
++    def _get_addresses_in_use(self):
++        try:
++            ls = self.api.lookup('Logical_Switch', self.lswitch)
++        except idlutils.RowNotFound:
++            return set()
++        return {item for lsp in ls.ports if lsp.name != self.port_id
++                for address in lsp.addresses for item in address.split()}
++
++    def run_idl(self, txn):
++        try:
++            dns = self.api.lookup('DNS', self.dns_uuid)
++        except idlutils.RowNotFound:
++            # The DNS row is deleted with its logical switch.
++            return
++
++        dns.verify('records')
++        ptr_records = {
++            netaddr.IPAddress(address).reverse_dns.rstrip('.'): address
++            for address in self.addresses}
++        stale = {}
++        for name, value in dns.records.items():
++            if name in ptr_records:
++                stale[name] = {ptr_records[name]}
++            elif found := self.addresses.intersection(value.split()):
++                stale[name] = found
++        if not stale:
++            return
++
++        in_use = self._get_addresses_in_use()
++        records = dict(dns.records)
++        for name, addresses in stale.items():
++            addresses = addresses - in_use
++            if not addresses:
++                continue
++            items = [] if name in ptr_records else [
++                item for item in records[name].split()
++                if item not in addresses]
++            if items:
++                records[name] = ' '.join(items)
++            else:
++                del records[name]
++        if records != dns.records:
++            LOG.info('Removing the stale DNS records of port %s: %s',
++                     self.port_id, ', '.join(sorted(stale)))
++            dns.records = records
++
++
+ class AddLsDnsRecordsCommand(command.BaseCommand):
+     """Add records to the DNS row of a logical switch, created if needed.
+ 
+diff --git a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/impl_idl_ovn.py b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/impl_idl_ovn.py
+index 18cd478a44..3747289552 100644
+--- a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/impl_idl_ovn.py
++++ b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/impl_idl_ovn.py
+@@ -917,6 +917,10 @@ class OvsdbNbOvnIdl(nb_impl_idl.OvnNbApiIdlImpl, Backend):
+         return cmd.UpdateDnsRecordsCommand(self, dns_uuid, add=add,
+                                            remove=remove, replace=replace)
+ 
++    def dns_remove_addresses(self, dns_uuid, lswitch, port_id, addresses):
++        return cmd.RemoveAddressesFromDnsCommand(self, dns_uuid, lswitch,
++                                                 port_id, addresses)
++
+     def ls_add_dns_records(self, lswitch, add=None, replace=None,
+                            options=None):
+         return cmd.AddLsDnsRecordsCommand(self, lswitch, add=add,
+diff --git a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_client.py b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_client.py
+index de90a68909..76b69a5bf1 100644
+--- a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_client.py
++++ b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_client.py
+@@ -979,6 +979,8 @@ class OVNClient:
+ 
+             if port_object and self.is_dns_required_for_port(port_object):
+                 self.add_txns_to_remove_port_dns_records(txn, port_object)
++            if port_object:
++                self._add_txns_to_remove_stale_dns_records(txn, port_object)
+ 
+             # Check if the port being deleted is a virtual parent.
+             # Use lookup() instead of ls_get().execute() to avoid creating
+@@ -3660,6 +3662,18 @@ class OVNClient:
+         txn.add(self._nb_idl.dns_update_records(
+             ls_dns_record.uuid, remove={**host_records, **ptr_records}))
+ 
++    def _add_txns_to_remove_stale_dns_records(self, txn, port):
++        """Remove the addresses of a deleted port from any other record."""
++        addresses = [ip['ip_address'] for ip in port.get('fixed_ips', [])]
++        if not addresses:
++            return
++        lswitch_name = utils.ovn_name(port['network_id'])
++        _ls, ls_dns_record = self._nb_idl.get_ls_and_dns_record(lswitch_name)
++        if ls_dns_record is None:
++            return
++        txn.add(self._nb_idl.dns_remove_addresses(
++            ls_dns_record.uuid, lswitch_name, port['id'], addresses))
++
+     def _create_ovn_fair_meter(self, meter_name, from_reload=False, txn=None,
+                                stateless=False):
+         """Create row in Meter table with fair attribute set to True.
