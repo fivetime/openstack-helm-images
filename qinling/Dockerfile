@@ -15,12 +15,15 @@ ARG QINLING_REPO=https://github.com/fivetime/openstack-qinling
 # A release tag (or a commit). The repository is private, so the ref cannot
 # be watched through the API the way public forks are; naming it makes the
 # build reproducible and invalidates the layer by itself.
-ARG QINLING_REF=17.3.0
+ARG QINLING_REF=17.4.0
 ARG EXTRA_PACKAGES=""
 ARG EXTRA_PYTHON_PACKAGES=""
 
 # Python packages installed into the venv in addition to the project.
+# confluent-kafka: the oslo.messaging kafka driver, which the engine sends
+# the usage of the functions with (Redpanda).
 COPY <<EOF /etc/image_info/python_packages.txt
+confluent-kafka
 cryptography
 etcd3gw
 fluent-logger
@@ -127,6 +130,8 @@ import qinling.api.app  # noqa: F401
 assert importlib.util.find_spec('qinling.api.wsgi')
 from qinling import policies
 import kubernetes.client  # noqa: F401
+import confluent_kafka  # noqa: F401
+from oslo_messaging._drivers import impl_kafka  # noqa: F401
 import etcd3gw
 import pymysql  # noqa: F401
 
