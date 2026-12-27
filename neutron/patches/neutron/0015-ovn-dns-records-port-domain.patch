@@ -1,0 +1,91 @@
+diff --git a/neutron/conf/plugins/ml2/drivers/ovn/ovn_conf.py b/neutron/conf/plugins/ml2/drivers/ovn/ovn_conf.py
+index 3bfb3a2612..6fa3a3a9c0 100644
+--- a/neutron/conf/plugins/ml2/drivers/ovn/ovn_conf.py
++++ b/neutron/conf/plugins/ml2/drivers/ovn/ovn_conf.py
+@@ -168,6 +168,17 @@ ovn_opts = [
+                        "controller and it will respond to the queries for the "
+                        "records and record types known to it, else it will "
+                        "forward them to the configured DNS server(s).")),
++    cfg.BoolOpt('dns_records_port_domain',
++                default=False,
++                help=_("Whether the ``dns_domain`` of a port is used in the "
++                       "OVN DNS records. If set to True, a port with both "
++                       "``dns_name`` and ``dns_domain`` is also resolved as "
++                       "<dns_name>.<dns_domain> in its network, and its "
++                       "reverse record has that name. This needs an ML2 "
++                       "extension driver supporting the ``dns_domain`` of the "
++                       "ports, e.g. ``dns_domain_ports``. The records of the "
++                       "existing ports are only changed when the port is "
++                       "updated or by the OVN DB synchronization.")),
+     cfg.DictOpt('ovn_dhcp4_global_options',
+                 default={},
+                 help=_("Dictionary of global DHCPv4 options which will be "
+@@ -450,6 +461,10 @@ def is_dns_records_ovn_owned():
+     return cfg.CONF.ovn.dns_records_ovn_owned
+ 
+ 
++def is_dns_records_port_domain_enabled():
++    return cfg.CONF.ovn.dns_records_port_domain
++
++
+ def get_global_dhcpv4_opts():
+     return cfg.CONF.ovn.ovn_dhcp4_global_options
+ 
+diff --git a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_client.py b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_client.py
+index c4156538f6..1d6d0eab51 100644
+--- a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_client.py
++++ b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_client.py
+@@ -3403,31 +3403,33 @@ class OVNClient:
+         ptr_records = {}
+         net = port.get('network', {})
+         net_dns_domain = net.get('dns_domain', '').rstrip('.')
++        port_dns_domain = ''
++        if ovn_conf.is_dns_records_port_domain_enabled():
++            # The key is only present if the extension is loaded.
++            port_dns_domain = (port.get('dns_domain') or '').rstrip('.')
+ 
+         for dns_assignment in port.get('dns_assignment', []):
++            ip_address = dns_assignment['ip_address']
+             hostname = dns_assignment['hostname']
+             fqdn = dns_assignment['fqdn'].rstrip('.')
+-            net_dns_fqdn = hostname + '.' + net_dns_domain
+-            if hostname not in host_records:
+-                host_records[hostname] = dns_assignment['ip_address']
+-                if net_dns_domain and net_dns_fqdn != fqdn:
+-                    host_records[net_dns_fqdn] = (
+-                        dns_assignment['ip_address'])
+-            else:
+-                host_records[hostname] += " " + (
+-                    dns_assignment['ip_address'])
+-                if net_dns_domain and net_dns_fqdn != fqdn:
+-                    host_records[hostname + '.' + net_dns_domain] += (
+-                        " " + dns_assignment['ip_address'])
+-
+-            if fqdn not in host_records:
+-                host_records[fqdn] = dns_assignment['ip_address']
+-            else:
+-                host_records[fqdn] += " " + dns_assignment['ip_address']
++            names = [hostname, fqdn]
++            if net_dns_domain:
++                names.append(hostname + '.' + net_dns_domain)
++            # The name of a port can already be a FQDN, with a trailing dot.
++            if port_dns_domain and not hostname.endswith('.'):
++                # The most specific name is the one of the reverse record.
++                fqdn = hostname + '.' + port_dns_domain
++                names.append(fqdn)
++
++            # Several of these names can be the same.
++            for name in dict.fromkeys(names):
++                if name in host_records:
++                    host_records[name] += " " + ip_address
++                else:
++                    host_records[name] = ip_address
+             # Add reverse DNS entries for port only for fqdn
+-            for ip in host_records[fqdn].split(" "):
+-                ptr_record = netaddr.IPAddress(ip).reverse_dns.rstrip(".")
+-                ptr_records[ptr_record] = fqdn
++            ptr_record = netaddr.IPAddress(ip_address).reverse_dns.rstrip(".")
++            ptr_records[ptr_record] = fqdn
+ 
+         return host_records, ptr_records
+ 

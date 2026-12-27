@@ -1,0 +1,24 @@
+diff --git a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_db_sync.py b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_db_sync.py
+index 2f2cb954c7..977b640fa7 100644
+--- a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_db_sync.py
++++ b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_db_sync.py
+@@ -1674,11 +1674,19 @@ class OvnNbSynchronizer(db_sync_base.BaseOvnDbSynchronizer):
+         # NOTE: the records of a network with the internal DNS resolution
+         # disabled must not be written back, and any leftover must go.
+         disabled_networks = self._get_internal_dns_disabled_networks(ctx)
++        network_filters = ({'id': filters['network_id']} if filters else None)
++        networks = {network['id']: network for network in
++                    self.core_plugin.get_networks(
++                        ctx, filters=network_filters,
++                        fields=['id', 'dns_domain'])}
+         dns_records = {}
+         for port in db_ports:
+             if port['network_id'] in disabled_networks:
+                 continue
+             if self._ovn_client.is_dns_required_for_port(port):
++                # The records depend on the ``dns_domain`` of the network,
++                # that the mechanism driver also adds to the port.
++                port['network'] = networks.get(port['network_id'], {})
+                 port_dns_records = self._ovn_client.get_port_dns_records(port)
+                 if port['network_id'] not in dns_records:
+                     dns_records[port['network_id']] = {}
