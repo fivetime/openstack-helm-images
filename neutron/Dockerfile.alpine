@@ -381,6 +381,18 @@ RUN SP=$(PYTHONDONTWRITEBYTECODE=1 /var/lib/openstack/bin/python3 -c "import sys
 #     lost until the next ovn-db-sync. The row is now looked for inside the
 #     transaction. Applies on top of 0012 (fivetime/openstack-neutron
 #     fix/ovn-dns-single-row); drop it once the upstream change merges.
+#   neutron/0014-ovn-db-sync-network-dns-domain.patch -- in repair mode
+#     neutron-ovn-db-sync-util removed the <name>.<network dns_domain> records,
+#     because the ports it reads do not carry their network. Applies on top of
+#     0004 and 0012 (fivetime/openstack-neutron feature/ovn-dns-port-domain);
+#     drop it once the upstream change merges.
+#   neutron/0015-ovn-dns-records-port-domain.patch -- the new option
+#     [ovn]dns_records_port_domain (off by default) also registers
+#     <dns_name>.<dns_domain of the port> in the OVN DNS, for ports of one
+#     network that share a name in different scopes, e.g. the services of
+#     Docker stacks. Needs an ML2 extension driver with the dns_domain of the
+#     ports, such as dns_domain_ports. Applies on top of 0014 (same branch);
+#     drop it once the upstream change merges.
 #   pyroute2/0001-bridge-accept-24-bit-tunnel-ids.patch -- vlan_tunnel_info
 #     silently dropped tunnel ids (VNIs) above 4094, so the OVN agent's EVPN
 #     SVD got no VLAN-to-VNI mapping and FRR saw no L3 VNI (fivetime/pyroute2
