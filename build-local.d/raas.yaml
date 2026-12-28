@@ -27,4 +27,4 @@
             # 会让 RUN 层永远命中缓存、静默构建旧代码。发版时改这一行,
             # 并同步 raas/Dockerfile 里 ARG RAAS_REF 的默认值 ——
             # PINNED_BUILD_ARGS 校验器会强制两者一致。
-            - RAAS_REF=76d66d3ecab0d8a34e44bc34848bafccbd196f60
+            - RAAS_REF=92a19cde25a6ed3e27d5595dda3dc0b701581ce3
