@@ -405,6 +405,16 @@ RUN SP=$(PYTHONDONTWRITEBYTECODE=1 /var/lib/openstack/bin/python3 -c "import sys
 #     again in that case, and deleting a port also removes its addresses from
 #     stale DNS names. Applies on top of 0016 (the branch of the 2026.2 port,
 #     backport/dns-port-race-2026.2); drop it once the upstream change merges.
+#   neutron/0018-ovn-ipv6-ra-dns-server.patch -- the OVN router advertisements
+#     carry the first IPv6 DNS server of the subnet (RDNSS). Without it, the
+#     instances of a SLAAC subnet get no DNS server. Fork only so far
+#     (fivetime/openstack-neutron feature/ovn-dns-search-domains-20261228).
+#   neutron/0019-network-dns-search-domains.patch and
+#   neutron_lib/0003-network-dns-search-domains.patch -- the per-network
+#     dns_search_domains attribute, empty by default: sent with DHCPv4 option
+#     119 and, for IPv6, in the router advertisements (DNSSL). Adds a table,
+#     the migration a3c9e5f17b24 follows 93c0cb5422a6: run it before the new
+#     servers start. Applies on top of 0018 (same branch), fork only so far.
 #   pyroute2/0001-bridge-accept-24-bit-tunnel-ids.patch -- vlan_tunnel_info
 #     silently dropped tunnel ids (VNIs) above 4094, so the OVN agent's EVPN
 #     SVD got no VLAN-to-VNI mapping and FRR saw no L3 VNI (fivetime/pyroute2
@@ -441,6 +451,7 @@ RUN apk add --no-cache --virtual .patch-deps patch \
  && sed -i '/^\[neutron.ml2.extension_drivers\]/a network_internal_dns = neutron.plugins.ml2.extensions.network_internal_dns:NetworkInternalDnsExtensionDriver' "${SP}"/neutron-*.dist-info/entry_points.txt \
  && printf '[Filters]\nhaproxy_reload: RegExpFilter, haproxy, root, haproxy, -f, .*, -x, .*, -sf, [0-9]+\n' > /var/lib/openstack/etc/neutron/rootwrap.d/ovn-shared-metadata-haproxy.filters \
  && sed -i '/^\[neutron.ml2.extension_drivers\]/a network_metadata_stateful_ipv6 = neutron.plugins.ml2.extensions.network_metadata_stateful_ipv6:NetworkMetadataStatefulIpv6ExtensionDriver' "${SP}"/neutron-*.dist-info/entry_points.txt \
+ && sed -i '/^\[neutron.ml2.extension_drivers\]/a network_dns_search_domains = neutron.plugins.ml2.extensions.network_dns_search_domains:NetworkDnsSearchDomainsExtensionDriver' "${SP}"/neutron-*.dist-info/entry_points.txt \
  && apk del .patch-deps \
  && rm -rf /tmp/patches /var/cache/apk/*
 
@@ -509,6 +520,7 @@ RUN export PYTHONDONTWRITEBYTECODE=1 \
  && python3 -c "from neutron.plugins.ml2.drivers.ovn.mech_driver.ovsdb import ovn_db_sync as n; from neutron.services.evpn import db_sync as e; from neutron_fwaas.services.firewall.service_drivers.ovn import ovn_db_sync as f; import inspect; assert hasattr(n.OvnNbSynchronizer, '_keep_new_router_resources') and hasattr(n.OvnNbSynchronizer, '_get_existing_ids') and hasattr(n, 'RESOURCE_DELETED_EXCEPTIONS') and hasattr(e.EvpnOvnSynchronizer, '_get_expected_names') and 'ids_to_remove -=' in inspect.getsource(f); print('ovn-db-sync keeps new resources patch active')" \
  && python3 -c "from importlib.metadata import entry_points as e; assert 'network_internal_dns' in {x.name for x in e(group='neutron.ml2.extension_drivers')}; from neutron_lib.api.definitions import network_internal_dns as d; from neutron.common.ovn import extensions as x; assert d.ALIAS in x.ML2_SUPPORTED_API_EXTENSIONS; from neutron.plugins.ml2.extensions import network_internal_dns; print('network-internal-dns patch active')" \
  && python3 -c "from importlib.metadata import entry_points as e; assert 'network_metadata_stateful_ipv6' in {x.name for x in e(group='neutron.ml2.extension_drivers')}; from neutron_lib.api.definitions import network_metadata_stateful_ipv6 as d; from neutron.common.ovn import extensions as x; assert d.ALIAS in x.ML2_SUPPORTED_API_EXTENSIONS; from neutron.plugins.ml2.extensions import network_metadata_stateful_ipv6; print('network-internal-dns patch active')" \
+ && python3 -c "from importlib.metadata import entry_points as e; assert 'network_dns_search_domains' in {x.name for x in e(group='neutron.ml2.extension_drivers')}; from neutron_lib.api.definitions import network_dns_search_domains as d; from neutron.common.ovn import extensions as x; assert d.ALIAS in x.ML2_SUPPORTED_API_EXTENSIONS; from neutron.plugins.ml2.extensions import network_dns_search_domains; print('network-dns-search-domains patch active')" \
  && vtysh --help > /dev/null && echo "vtysh from $(apk info -e -v frr) OK" \
  && python3 -c "from neutron_vpnaas.services.vpn import ovn_plugin; from neutron_vpnaas.services.vpn.service_drivers import ovn_ipsec; from neutron_vpnaas.services.vpn.device_drivers import ovn_ipsec as d; from importlib.metadata import entry_points as e; assert 'ovn-vpnaas' in {x.name for x in e(group='neutron.service_plugins')}; print('neutron-vpnaas (ovn-vpnaas) OK')" \
  && for c in neutron-ovn-vpn-agent ipsec; do command -v "$c" >/dev/null || { echo "MISSING $c"; exit 1; }; done \

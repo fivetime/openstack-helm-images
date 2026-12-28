@@ -1,0 +1,172 @@
+diff --git a/neutron_lib/api/converters.py b/neutron_lib/api/converters.py
+index 05943c0..f7111d6 100644
+--- a/neutron_lib/api/converters.py
++++ b/neutron_lib/api/converters.py
+@@ -388,3 +388,20 @@ def convert_to_sanitized_binding_profile_allocation(allocation, port_id,
+     group_id = str(
+         pl_utils.resource_request_group_uuid(uuid.UUID(port_id), min_bw_rules))
+     return {group_id: allocation}
++
++
++def convert_to_dns_search_domains(data):
++    """Convert a list of DNS search domains to its canonical format.
++
++    :param data: The list of domains, or None.
++    :return: A new list with the domains in lower case and without the
++        trailing period, keeping the order. The list is empty if 'data' is
++        None. The values of other types are not modified, it is up to the
++        validator to reject them.
++    """
++    if data is None:
++        return []
++    if not isinstance(data, list):
++        return data
++    return [domain.lower().removesuffix('.') if isinstance(domain, str)
++            else domain for domain in data]
+diff --git a/neutron_lib/api/definitions/__init__.py b/neutron_lib/api/definitions/__init__.py
+index ad70be5..77b7a8e 100644
+--- a/neutron_lib/api/definitions/__init__.py
++++ b/neutron_lib/api/definitions/__init__.py
+@@ -82,6 +82,7 @@ from neutron_lib.api.definitions import multiprovidernet
+ from neutron_lib.api.definitions import network
+ from neutron_lib.api.definitions import network_availability_zone
+ from neutron_lib.api.definitions import network_cascade_delete
++from neutron_lib.api.definitions import network_dns_search_domains
+ from neutron_lib.api.definitions import network_ha
+ from neutron_lib.api.definitions import network_internal_dns
+ from neutron_lib.api.definitions import network_metadata_stateful_ipv6
+@@ -255,6 +256,7 @@ _ALL_API_DEFINITIONS = {
+     network,
+     network_availability_zone,
+     network_cascade_delete,
++    network_dns_search_domains,
+     network_ha,
+     network_internal_dns,
+     network_metadata_stateful_ipv6,
+diff --git a/neutron_lib/api/definitions/base.py b/neutron_lib/api/definitions/base.py
+index bc704ee..4d7748b 100644
+--- a/neutron_lib/api/definitions/base.py
++++ b/neutron_lib/api/definitions/base.py
+@@ -23,6 +23,7 @@ KNOWN_ATTRIBUTES = (
+     'device_id',
+     'device_owner',
+     'dns_nameservers',
++    'dns_search_domains',
+     'enable_dhcp',
+     'enable_ndp_proxy',
+     'external_gateways',
+diff --git a/neutron_lib/api/definitions/network_dns_search_domains.py b/neutron_lib/api/definitions/network_dns_search_domains.py
+new file mode 100644
+index 0000000..31fb4a7
+--- /dev/null
++++ b/neutron_lib/api/definitions/network_dns_search_domains.py
+@@ -0,0 +1,64 @@
++#    Licensed under the Apache License, Version 2.0 (the "License"); you may
++#    not use this file except in compliance with the License. You may obtain
++#    a copy of the License at
++#
++#         http://www.apache.org/licenses/LICENSE-2.0
++#
++#    Unless required by applicable law or agreed to in writing, software
++#    distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
++#    WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
++#    License for the specific language governing permissions and limitations
++#    under the License.
++
++from neutron_lib.api import converters
++from neutron_lib.api.definitions import network
++from neutron_lib.api import validators
++from neutron_lib.api.validators import dns as dns_validator
++from neutron_lib.types import (
++    ActionMap,
++    ResourceAttributeMap,
++    SubResourceAttributeMap,
++)
++
++
++ALIAS = 'network-dns-search-domains'
++IS_SHIM_EXTENSION = False
++IS_STANDARD_ATTR_EXTENSION = False
++NAME = 'Network DNS Search Domains'
++API_PREFIX = ''
++DESCRIPTION = ('Per-network DNS search domains announced to the instances with '
++               'DHCP and with the IPv6 Router Advertisements.')
++UPDATED_TIMESTAMP = '2026-12-28T10:00:00-00:00'
++RESOURCE_NAME = network.RESOURCE_NAME
++COLLECTION_NAME = network.COLLECTION_NAME
++
++DNS_SEARCH_DOMAINS = 'dns_search_domains'
++
++# The size of the list once encoded, one length byte per label and a final
++# zero per domain. The DNSSL option has to fit in 255 bytes, its header of 8
++# bytes included, and its size is a multiple of 8.
++DNS_SEARCH_DOMAINS_MAX_SIZE = 240
++
++validators.add_validator('dns_search_domains',
++                         dns_validator.validate_dns_search_domains)
++
++RESOURCE_ATTRIBUTE_MAP: ResourceAttributeMap = {
++    COLLECTION_NAME: {
++        DNS_SEARCH_DOMAINS: {
++            'allow_post': True,
++            'allow_put': True,
++            'is_visible': True,
++            'default': [],
++            'validate': {
++                'type:dns_search_domains': DNS_SEARCH_DOMAINS_MAX_SIZE},
++            'convert_to': converters.convert_to_dns_search_domains,
++            'enforce_policy': True,
++        },
++    }
++}
++
++SUB_RESOURCE_ATTRIBUTE_MAP: SubResourceAttributeMap = {}
++ACTION_MAP: ActionMap = {}
++REQUIRED_EXTENSIONS = []
++OPTIONAL_EXTENSIONS = []
++ACTION_STATUS = {}
+diff --git a/neutron_lib/api/validators/dns.py b/neutron_lib/api/validators/dns.py
+index a4f149e..a75015a 100644
+--- a/neutron_lib/api/validators/dns.py
++++ b/neutron_lib/api/validators/dns.py
+@@ -193,3 +193,40 @@ def validate_dns_domain(data, max_len=db_constants.FQDN_FIELD_SIZE):
+                                             "max_len": max_len}
+         return msg
+     return None
++
++
++def validate_dns_search_domains(data, max_size=None):
++    """Validate a list of DNS search domains.
++
++    :param data: The data to validate, a list of domain names. The trailing
++        period is optional.
++    :param max_size: An optional cap on the size in bytes of the list once
++        encoded as described in RFC 1035, section 3.1.
++    :returns: None if data is valid, otherwise a human readable message
++        indicating why validation failed.
++    """
++    if data is None:
++        return None
++    if not isinstance(data, list):
++        return _("'%s' is not a list") % data
++    domains = []
++    for domain in data:
++        msg = validators.validate_string(domain)
++        if msg:
++            return msg
++        # The regular expression of the labels accepts a final line break.
++        if not domain or domain != domain.strip():
++            return _("'%s' is not a valid DNS search domain") % domain
++        domain = domain.lower()
++        msg = _validate_dns_format(domain)
++        if msg:
++            return msg
++        domains.append(domain.removesuffix('.'))
++    if len(set(domains)) != len(domains):
++        return _("Duplicate items in the list: '%s'") % ', '.join(domains)
++    size = sum(len(domain) + 2 for domain in domains)
++    if max_size is not None and size > max_size:
++        return _("The DNS search domains take %(size)s bytes, more than the "
++                 "limit of %(max_size)s") % {'size': size,
++                                             'max_size': max_size}
++    return None

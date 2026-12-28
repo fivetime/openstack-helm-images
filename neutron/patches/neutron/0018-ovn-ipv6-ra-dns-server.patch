@@ -1,0 +1,115 @@
+diff --git a/neutron/common/ovn/utils.py b/neutron/common/ovn/utils.py
+index 541503f1e9..4de4b588c8 100644
+--- a/neutron/common/ovn/utils.py
++++ b/neutron/common/ovn/utils.py
+@@ -826,6 +826,18 @@ def get_dhcp_dns_servers(subnet, ip_version=const.IP_VERSION_4):
+     return dns_servers
+ 
+ 
++def get_ipv6_ra_dns_server(subnet):
++    """Return the DNS server to announce in the IPv6 RAs of a subnet
++
++    OVN supports only one server in the RDNSS option (RFC 8106). The IPv4
++    servers of the subnet, if any, cannot be announced.
++    """
++    for server in get_dhcp_dns_servers(subnet,
++                                       ip_version=const.IP_VERSION_6):
++        if netaddr.IPAddress(server).version == const.IP_VERSION_6:
++            return server
++
++
+ def get_port_subnet_ids(port):
+     fixed_ips = list(port['fixed_ips'])
+     return [f['subnet_id'] for f in fixed_ips]
+diff --git a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/maintenance.py b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/maintenance.py
+index 104ba368d3..e6b60d547f 100644
+--- a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/maintenance.py
++++ b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/maintenance.py
+@@ -2037,6 +2037,29 @@ class DBInconsistenciesPeriodics(SchemaAwarePeriodicsBase):
+                  len({name for name, _chassis, _priority in updates}))
+         raise periodics.NeverAgain()
+ 
++    # TODO(fivetime): Remove this method in the I+4=M (2029.1) cycle (2nd next
++    # SLURP release)
++    @has_lock_periodic(
++        periodic_run_limit=ovn_const.MAINTENANCE_TASK_RETRY_LIMIT,
++        spacing=ovn_const.MAINTENANCE_ONE_RUN_TASK_SPACING,
++        run_immediately=True)
++    @log_maintenance_task(
++        start_message='Update the IPv6 RA configuration of the logical '
++                      'router ports.')
++    def update_router_ports_ipv6_ra_configs(self):
++        """Add the DNS server to the IPv6 RAs of the existing router ports."""
++        port_ids = [
++            lrp.name.removeprefix(ovn_const.LRP_PREFIX) for lrp in
++            self._nb_idl.db_list_rows('Logical_Router_Port').execute(
++                check_error=True)
++            if (lrp.name.startswith(ovn_const.LRP_PREFIX) and
++                lrp.ipv6_ra_configs)]
++        if port_ids:
++            with self._nb_idl.transaction(check_error=True) as txn:
++                self._ovn_client._update_router_ports_ipv6_ra_configs(
++                    n_context.get_admin_context(), {'id': port_ids}, txn)
++        raise periodics.NeverAgain()
++
+ 
+ class HashRingHealthCheckPeriodics:
+ 
+diff --git a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_client.py b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_client.py
+index 76b69a5bf1..a0cbe39703 100644
+--- a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_client.py
++++ b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_client.py
+@@ -1476,6 +1476,11 @@ class OVNClient:
+                 if is_gw_port and utils.is_external_network(net):
+                     ipv6_ra_configs['send_periodic'] = 'false'
+                 ipv6_ra_configs['mtu'] = str(net['mtu'])
++                # The RA is the only way for a SLAAC instance to learn the DNS
++                # servers. OVN supports only one server in this option.
++                rdnss = utils.get_ipv6_ra_dns_server(subnet)
++                if rdnss:
++                    ipv6_ra_configs['rdnss'] = rdnss
+ 
+         if ipv6_ra_configs and ovn_conf.is_ovn_metadata_enabled():
+             ipv6_ra_configs['route_info'] = (
+@@ -1483,6 +1488,30 @@ class OVNClient:
+ 
+         return list(networks), ipv6_ra_configs
+ 
++    def _update_router_ports_ipv6_ra_configs(self, context, filters, txn):
++        """Update the IPv6 RA configuration of the matching router ports.
++
++        This configuration depends on the subnets and the network of the
++        router port, that can be updated without updating the port itself.
++        """
++        # The router port may belong to other project than the subnet.
++        context = context.elevated()
++        ports = self._plugin.get_ports(
++            context, filters={'device_owner': const.ROUTER_PORT_OWNERS,
++                              **filters})
++        for port in ports:
++            lrp_name = utils.ovn_lrouter_port_name(port['id'])
++            lrp = self._nb_idl.get_lrouter_port(lrp_name)
++            if not lrp:
++                continue
++            _networks, ipv6_ra_configs = (
++                self._get_nets_and_ipv6_ra_confs_for_router_port(context,
++                                                                 port))
++            if lrp.ipv6_ra_configs != ipv6_ra_configs:
++                txn.add(self._nb_idl.update_lrouter_port(
++                    lrp_name, if_exists=True,
++                    ipv6_ra_configs=ipv6_ra_configs))
++
+     def _add_router_ext_gw(self, context, router, txn):
+         lrouter_name = utils.ovn_name(router['id'])
+         router_default_route_ecmp_enabled = router.get(
+@@ -3078,6 +3107,10 @@ class OVNClient:
+         elif not subnet['enable_dhcp'] and ovn_subnet:
+             self._remove_subnet_dhcp_options(subnet['id'], txn)
+ 
++        if subnet.get('ipv6_address_mode'):
++            self._update_router_ports_ipv6_ra_configs(
++                context, {'fixed_ips': {'subnet_id': [subnet['id']]}}, txn)
++
+     def update_subnet(self, context, subnet, network, txn=None):
+         ovn_subnet = self._nb_idl.get_subnet_dhcp_options(
+             subnet['id'])['subnet']

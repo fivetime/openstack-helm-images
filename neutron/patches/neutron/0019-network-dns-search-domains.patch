@@ -1,0 +1,439 @@
+diff --git a/neutron/common/ovn/extensions.py b/neutron/common/ovn/extensions.py
+index c096eaad6b..faf04050d5 100644
+--- a/neutron/common/ovn/extensions.py
++++ b/neutron/common/ovn/extensions.py
+@@ -56,6 +56,7 @@ from neutron_lib.api.definitions import l3_flavors
+ from neutron_lib.api.definitions import logging
+ from neutron_lib.api.definitions import multiprovidernet
+ from neutron_lib.api.definitions import network_availability_zone
++from neutron_lib.api.definitions import network_dns_search_domains
+ from neutron_lib.api.definitions import network_ha
+ from neutron_lib.api.definitions import network_internal_dns
+ from neutron_lib.api.definitions import network_ip_availability
+@@ -180,6 +181,7 @@ ML2_SUPPORTED_API_EXTENSIONS = [
+     multiprovidernet.ALIAS,
+     network_ha.ALIAS,
+     network_internal_dns.ALIAS,
++    network_dns_search_domains.ALIAS,
+     network_metadata_stateful_ipv6.ALIAS,
+     network_mtu.ALIAS,
+     network_mtu_writable.ALIAS,
+diff --git a/neutron/conf/policies/network.py b/neutron/conf/policies/network.py
+index c2c74160ca..a52a40e6a6 100644
+--- a/neutron/conf/policies/network.py
++++ b/neutron/conf/policies/network.py
+@@ -118,6 +118,16 @@ rules = [
+         ),
+         operations=ACTION_POST,
+     ),
++    policy.DocumentedRuleDefault(
++        name='create_network:dns_search_domains',
++        check_str=lib_rules.ADMIN_OR_PROJECT_MEMBER,
++        scope_types=['project'],
++        description=(
++            'Specify ``dns_search_domains`` '
++            'attribute when creating a network'
++        ),
++        operations=ACTION_POST,
++    ),
+     policy.DocumentedRuleDefault(
+         name='create_network:metadata_stateful_ipv6_address',
+         check_str=lib_rules.ADMIN_OR_PROJECT_MEMBER,
+@@ -412,6 +422,16 @@ rules = [
+         ),
+         operations=ACTION_PUT,
+     ),
++    policy.DocumentedRuleDefault(
++        name='update_network:dns_search_domains',
++        check_str=lib_rules.ADMIN_OR_PROJECT_MEMBER,
++        scope_types=['project'],
++        description=(
++            'Specify ``dns_search_domains`` '
++            'attribute when updating a network'
++        ),
++        operations=ACTION_PUT,
++    ),
+     policy.DocumentedRuleDefault(
+         name='update_network:metadata_stateful_ipv6_address',
+         check_str=lib_rules.ADMIN_OR_PROJECT_MEMBER,
+diff --git a/neutron/db/migration/alembic_migrations/versions/2027.1/expand/a3c9e5f17b24_network_dns_search_domains.py b/neutron/db/migration/alembic_migrations/versions/2027.1/expand/a3c9e5f17b24_network_dns_search_domains.py
+new file mode 100644
+index 0000000000..cad5df4d0c
+--- /dev/null
++++ b/neutron/db/migration/alembic_migrations/versions/2027.1/expand/a3c9e5f17b24_network_dns_search_domains.py
+@@ -0,0 +1,35 @@
++#    Licensed under the Apache License, Version 2.0 (the "License"); you may
++#    not use this file except in compliance with the License. You may obtain
++#    a copy of the License at
++#
++#         http://www.apache.org/licenses/LICENSE-2.0
++#
++#    Unless required by applicable law or agreed to in writing, software
++#    distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
++#    WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
++#    License for the specific language governing permissions and limitations
++#    under the License.
++
++from alembic import op
++import sqlalchemy as sa
++
++# Add the ``networkdnssearchdomains`` table, used by the
++# ``network-dns-search-domains`` API extension.
++#
++# Revision ID: a3c9e5f17b24
++# Revises: 93c0cb5422a6
++# Create Date: 2026-12-28 10:00:00.000000
++
++revision = 'a3c9e5f17b24'
++down_revision = '93c0cb5422a6'
++
++
++def upgrade():
++    op.create_table(
++        'networkdnssearchdomains',
++        sa.Column('network_id', sa.String(length=36), nullable=False),
++        sa.Column('domains', sa.String(length=255), nullable=False),
++        sa.ForeignKeyConstraint(['network_id'], ['networks.id'],
++                                ondelete='CASCADE'),
++        sa.PrimaryKeyConstraint('network_id'),
++    )
+diff --git a/neutron/db/migration/alembic_migrations/versions/EXPAND_HEAD b/neutron/db/migration/alembic_migrations/versions/EXPAND_HEAD
+index f870a88b16..02c556d1ce 100644
+--- a/neutron/db/migration/alembic_migrations/versions/EXPAND_HEAD
++++ b/neutron/db/migration/alembic_migrations/versions/EXPAND_HEAD
+@@ -1 +1 @@
+-93c0cb5422a6
++a3c9e5f17b24
+diff --git a/neutron/db/models/network_dns_search_domains.py b/neutron/db/models/network_dns_search_domains.py
+new file mode 100644
+index 0000000000..0c3fb47806
+--- /dev/null
++++ b/neutron/db/models/network_dns_search_domains.py
+@@ -0,0 +1,42 @@
++#    Licensed under the Apache License, Version 2.0 (the "License"); you may
++#    not use this file except in compliance with the License. You may obtain
++#    a copy of the License at
++#
++#         http://www.apache.org/licenses/LICENSE-2.0
++#
++#    Unless required by applicable law or agreed to in writing, software
++#    distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
++#    WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
++#    License for the specific language governing permissions and limitations
++#    under the License.
++
++from neutron_lib.db import model_base
++import sqlalchemy as sa
++from sqlalchemy import orm
++
++from neutron.db import models_v2
++
++
++class NetworkDnsSearchDomains(model_base.BASEV2):
++    __tablename__ = 'networkdnssearchdomains'
++
++    network_id = sa.Column(
++        sa.String(36),
++        sa.ForeignKey('networks.id', ondelete='CASCADE'),
++        primary_key=True)
++
++    # Comma separated, in order of preference. A network without a row does
++    # not have search domains.
++    domains = sa.Column(sa.String(255), nullable=False)
++
++    # Add a relationship to the Network model in order to instruct
++    # SQLAlchemy to eagerly load this association.
++    network = orm.relationship(
++        models_v2.Network,
++        load_on_pending=True,
++        backref=orm.backref('dns_search_domains',
++                            lazy='joined',
++                            uselist=False,
++                            cascade='delete'))
++
++    revises_on_change = ('network', )
+diff --git a/neutron/extensions/network_dns_search_domains.py b/neutron/extensions/network_dns_search_domains.py
+new file mode 100644
+index 0000000000..813430f645
+--- /dev/null
++++ b/neutron/extensions/network_dns_search_domains.py
+@@ -0,0 +1,20 @@
++#    Licensed under the Apache License, Version 2.0 (the "License"); you may
++#    not use this file except in compliance with the License. You may obtain
++#    a copy of the License at
++#
++#         http://www.apache.org/licenses/LICENSE-2.0
++#
++#    Unless required by applicable law or agreed to in writing, software
++#    distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
++#    WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
++#    License for the specific language governing permissions and limitations
++#    under the License.
++
++from neutron_lib.api.definitions import network_dns_search_domains
++from neutron_lib.api import extensions
++
++
++class Network_dns_search_domains(extensions.APIExtensionDescriptor):
++    """Extension class supporting the DNS search domains of the networks."""
++
++    api_definition = network_dns_search_domains
+diff --git a/neutron/objects/network_dns_search_domains.py b/neutron/objects/network_dns_search_domains.py
+new file mode 100644
+index 0000000000..5ba3fcc26c
+--- /dev/null
++++ b/neutron/objects/network_dns_search_domains.py
+@@ -0,0 +1,46 @@
++#    Licensed under the Apache License, Version 2.0 (the "License"); you may
++#    not use this file except in compliance with the License. You may obtain
++#    a copy of the License at
++#
++#         http://www.apache.org/licenses/LICENSE-2.0
++#
++#    Unless required by applicable law or agreed to in writing, software
++#    distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
++#    WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
++#    License for the specific language governing permissions and limitations
++#    under the License.
++
++from neutron_lib.objects import common_types
++from oslo_versionedobjects import fields as obj_fields
++
++from neutron.db.models import network_dns_search_domains as search_models
++from neutron.objects import base
++
++
++@base.NeutronObjectRegistry.register
++class NetworkDnsSearchDomains(base.NeutronDbObject):
++    # Version 1.0: Initial version
++    VERSION = '1.0'
++
++    db_model = search_models.NetworkDnsSearchDomains
++
++    primary_keys = ['network_id']
++
++    fields = {
++        'network_id': common_types.UUIDField(),
++        'domains': obj_fields.ListOfStringsField(),
++    }
++
++    @classmethod
++    def modify_fields_from_db(cls, db_obj):
++        fields = super().modify_fields_from_db(db_obj)
++        if 'domains' in fields:
++            fields['domains'] = fields['domains'].split(',')
++        return fields
++
++    @classmethod
++    def modify_fields_to_db(cls, fields):
++        result = super().modify_fields_to_db(fields)
++        if 'domains' in result:
++            result['domains'] = ','.join(result['domains'])
++        return result
+diff --git a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_client.py b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_client.py
+index a0cbe39703..0948536408 100644
+--- a/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_client.py
++++ b/neutron/plugins/ml2/drivers/ovn/mech_driver/ovsdb/ovn_client.py
+@@ -22,6 +22,8 @@ import netaddr
+ 
+ from neutron_lib.api.definitions import l3
+ from neutron_lib.api.definitions import l3_ext_gw_multihoming
++from neutron_lib.api.definitions import network_dns_search_domains as \
++    search_domains_apidef
+ from neutron_lib.api.definitions import network_internal_dns as ni_dns_apidef
+ from neutron_lib.api.definitions import network_metadata_stateful_ipv6 as \
+     md_ipv6_apidef
+@@ -69,6 +71,7 @@ from neutron.conf.plugins.ml2.drivers.ovn.ovn_conf \
+     import is_ovn_router_indirect_snat_enabled as is_nested_snat
+ from neutron.db import ovn_revision_numbers_db as db_rev
+ from neutron.db import segments_db
++from neutron.objects import network_dns_search_domains as search_domains_obj
+ from neutron.objects import network_internal_dns as ni_dns_obj
+ from neutron.objects import network_metadata_stateful_ipv6 as md_ipv6_obj
+ from neutron.objects import router
+@@ -1481,6 +1484,9 @@ class OVNClient:
+                 rdnss = utils.get_ipv6_ra_dns_server(subnet)
+                 if rdnss:
+                     ipv6_ra_configs['rdnss'] = rdnss
++                search_domains = self._get_dns_search_domains(context, net)
++                if search_domains:
++                    ipv6_ra_configs['dnssl'] = ','.join(search_domains)
+ 
+         if ipv6_ra_configs and ovn_conf.is_ovn_metadata_enabled():
+             ipv6_ra_configs['route_info'] = (
+@@ -2665,6 +2671,7 @@ class OVNClient:
+             self._update_network_regular(context, network, original_network,
+                                          segments)
+         self._sync_metadata_stateful_ipv6(context, network, original_network)
++        self._sync_dns_search_domains(context, network, original_network)
+ 
+     def update_network_vlan_segments(self, context, network, segments,
+                                      original_network=None):
+@@ -2967,6 +2974,12 @@ class OVNClient:
+ 
+         self._process_global_dhcp_opts(options, ip_version=const.IP_VERSION_4)
+ 
++        # The domains of the network prevail over the global option. There is
++        # no DHCPv6 counterpart: they are sent in the IPv6 RAs.
++        search_domains = self._get_dns_search_domains(context, network)
++        if search_domains:
++            options['domain_search_list'] = '"%s"' % ','.join(search_domains)
++
+         return options
+ 
+     def _get_ovn_dhcpv6_opts(self, subnet, server_id=None):
+@@ -3060,26 +3073,32 @@ class OVNClient:
+         dhcp_options = self._nb_idl.get_subnet_dhcp_options(
+             subnet['id'], with_ports=True)
+ 
+-        # When a subnet dns_nameserver is updated, then we should update
+-        # the port dhcp options for ports (with no port specific dns_server
+-        # defined).
++        # When a subnet dns_nameserver or the DNS search domains of the network
++        # are updated, then we should update the port dhcp options for ports
++        # (with no port specific value defined).
++        changed_options = {}
+         if 'options' in new_options and 'options' in original_options:
+-            orig_dns_server = original_options['options'].get('dns_server')
+-            new_dns_server = new_options['options'].get('dns_server')
+-            dns_server_changed = orig_dns_server != new_dns_server
+-        else:
+-            dns_server_changed = False
++            for name in ('dns_server', 'domain_search_list'):
++                orig_value = original_options['options'].get(name)
++                new_value = new_options['options'].get(name)
++                if orig_value != new_value:
++                    changed_options[name] = (orig_value, new_value)
+ 
+         for opt in dhcp_options['ports']:
+             if not new_options.get('options'):
+                 continue
+             options = dict(new_options['options'])
+-            p_dns_server = opt['options'].get('dns_server')
+-            if dns_server_changed and (orig_dns_server == p_dns_server):
+-                # If port has its own dns_server option defined, then
+-                # orig_dns_server and p_dns_server will not match.
+-                opt['options']['dns_server'] = new_dns_server
+-            options.update(opt['options'])
++            port_options = dict(opt['options'])
++            for name, (orig_value, new_value) in changed_options.items():
++                # If port has its own option defined, then its value and
++                # orig_value will not match.
++                if port_options.get(name) != orig_value:
++                    continue
++                if new_value is None:
++                    port_options.pop(name, None)
++                else:
++                    port_options[name] = new_value
++            options.update(port_options)
+ 
+             port_id = opt['external_ids']['port_id']
+             txn.add(self._nb_idl.add_dhcp_options(
+@@ -3344,6 +3363,34 @@ class OVNClient:
+             if subnet['ip_version'] == const.IP_VERSION_6:
+                 self.update_metadata_port(context, network, subnet=subnet)
+ 
++    def _get_dns_search_domains(self, context, network):
++        if search_domains_apidef.DNS_SEARCH_DOMAINS in network:
++            return network[search_domains_apidef.DNS_SEARCH_DOMAINS]
++
++        # The network was not retrieved with its extended attributes.
++        if not extensions.is_extension_supported(self._plugin,
++                                                 search_domains_apidef.ALIAS):
++            return []
++        search_domains = search_domains_obj.NetworkDnsSearchDomains.get_object(
++            context.elevated(), network_id=network['id'])
++        return search_domains.domains if search_domains else []
++
++    def _sync_dns_search_domains(self, context, network, original_network):
++        attr = search_domains_apidef.DNS_SEARCH_DOMAINS
++        # The maintenance task does not know the previous value.
++        if attr not in network or (
++                original_network is not None and
++                original_network.get(attr) == network[attr]):
++            return
++
++        with self._nb_idl.transaction(check_error=True) as txn:
++            for subnet in self._plugin.get_subnets_by_network(
++                    context.elevated(), network['id']):
++                ovn_subnet = self._nb_idl.get_subnet_dhcp_options(
++                    subnet['id'])['subnet']
++                self._modify_subnet_dhcp_options(context, subnet, ovn_subnet,
++                                                 network, txn)
++
+     def create_metadata_port(self, context, network, segment_id=None):
+         if not ovn_conf.is_ovn_metadata_enabled():
+             return
+diff --git a/neutron/plugins/ml2/extensions/network_dns_search_domains.py b/neutron/plugins/ml2/extensions/network_dns_search_domains.py
+new file mode 100644
+index 0000000000..80f015ed86
+--- /dev/null
++++ b/neutron/plugins/ml2/extensions/network_dns_search_domains.py
+@@ -0,0 +1,67 @@
++#    Licensed under the Apache License, Version 2.0 (the "License"); you may
++#    not use this file except in compliance with the License. You may obtain
++#    a copy of the License at
++#
++#         http://www.apache.org/licenses/LICENSE-2.0
++#
++#    Unless required by applicable law or agreed to in writing, software
++#    distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
++#    WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
++#    License for the specific language governing permissions and limitations
++#    under the License.
++
++from neutron_lib.api.definitions import network_dns_search_domains as apidef
++from neutron_lib.plugins.ml2 import api
++from oslo_log import log as logging
++
++from neutron.objects import network_dns_search_domains as search_obj
++
++LOG = logging.getLogger(__name__)
++
++
++class NetworkDnsSearchDomainsExtensionDriver(api.ExtensionDriver):
++    _supported_extension_alias = apidef.ALIAS
++
++    @property
++    def extension_alias(self):
++        return self._supported_extension_alias
++
++    def initialize(self):
++        LOG.info("NetworkDnsSearchDomainsExtensionDriver initialization "
++                 "complete")
++
++    def process_create_network(self, plugin_context, request_data, db_data):
++        # NOTE: networks created by Neutron itself do not go through the API
++        # and may not have the attribute.
++        domains = request_data.get(apidef.DNS_SEARCH_DOMAINS)
++        if not isinstance(domains, list):
++            domains = []
++        if domains:
++            search_obj.NetworkDnsSearchDomains(
++                plugin_context, network_id=db_data['id'],
++                domains=domains).create()
++        db_data[apidef.DNS_SEARCH_DOMAINS] = domains
++
++    def process_update_network(self, plugin_context, request_data, db_data):
++        if apidef.DNS_SEARCH_DOMAINS not in request_data:
++            return
++
++        domains = request_data[apidef.DNS_SEARCH_DOMAINS]
++        search_domains = search_obj.NetworkDnsSearchDomains.get_object(
++            plugin_context, network_id=db_data['id'])
++        if search_domains and not domains:
++            search_domains.delete()
++        elif search_domains and search_domains.domains != domains:
++            search_domains.domains = domains
++            search_domains.update()
++        elif domains and not search_domains:
++            search_obj.NetworkDnsSearchDomains(
++                plugin_context, network_id=db_data['id'],
++                domains=domains).create()
++        db_data[apidef.DNS_SEARCH_DOMAINS] = domains
++
++    def extend_network_dict(self, session, db_data, response_data):
++        search_domains = db_data.dns_search_domains
++        response_data[apidef.DNS_SEARCH_DOMAINS] = (
++            search_domains.domains.split(',') if search_domains else [])
++        return response_data
