@@ -11,7 +11,7 @@ ARG DAAS_REPO=https://github.com/fivetime/openstack-daas
 # changes when the branch moves -- cannot authenticate. Naming the
 # commit makes the build reproducible and invalidates the layer by
 # itself.
-ARG DAAS_REF=4ff2016c87a9f4a037dec81f7f4dc5705cc9dde5
+ARG DAAS_REF=2448bf2669afcefad25f5ece5c6acbf9a6b5ebff
 ARG EXTRA_PACKAGES=""
 ARG EXTRA_PYTHON_PACKAGES=""
 
