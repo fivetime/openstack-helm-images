@@ -43,7 +43,9 @@ RUN if [ -s /etc/image_info/packages.txt ]; then \
     fi
 
 RUN sed -i '/^designate===/d' /upper-constraints.txt \
-    && git clone --filter=blob:none -b ${DESIGNATE_REF} ${DESIGNATE_REPO} /tmp/designate \
+    # checkout, not clone -b: DESIGNATE_REF may be a commit
+    && git clone --filter=blob:none ${DESIGNATE_REPO} /tmp/designate \
+    && git -C /tmp/designate checkout -q ${DESIGNATE_REF} \
     && uv pip install \
          --build-constraint /upper-constraints.txt \
          -c /upper-constraints.txt \
@@ -93,6 +95,30 @@ RUN if [ -n "${ETCD3GW_AUTH_REF}" ]; then \
         && python -c "import inspect, tooz.drivers.etcd3gw as d; assert 'password_file' in inspect.getsource(d)"; \
     fi \
     && uv pip freeze > /etc/image_info/pip.txt
+
+# parallax-designate: the backend that writes the zones of a private pool to
+# Parallax. Needs the fivetime fork of Designate; it does nothing until a pool
+# in pools.yaml has a target of type parallax. Private repository, so CI
+# supplies src_repo_token; only the cells that set the ref (a commit) install
+# it. *_GIT and not *_REPO for check_driver_packages.py.
+ARG PARALLAX_DESIGNATE_GIT=https://github.com/fivetime/parallax-designate
+ARG PARALLAX_DESIGNATE_REF=
+RUN --mount=type=secret,id=src_repo_token \
+    if [ -n "${PARALLAX_DESIGNATE_REF}" ]; then \
+        if [ -s /run/secrets/src_repo_token ]; then \
+            TOK="$(cat /run/secrets/src_repo_token)"; \
+            git config --global \
+              url."https://x-access-token:${TOK}@github.com/".insteadOf "https://github.com/"; \
+        fi \
+        && uv pip install --no-deps "parallax-designate @ git+${PARALLAX_DESIGNATE_GIT}@${PARALLAX_DESIGNATE_REF}" \
+        && rm -f /root/.gitconfig \
+        && echo "${PARALLAX_DESIGNATE_GIT}@${PARALLAX_DESIGNATE_REF}" > /etc/image_info/parallax-designate.txt \
+        # guards: Designate finds the driver, and is the fork it needs
+        && python -c "from stevedore import driver; \
+b = driver.DriverManager('designate.backend', 'parallax').driver; assert b.tells_serial; \
+import designate.conf; designate.conf.CONF['service:central'].private_pool_ids" \
+        && uv pip freeze > /etc/image_info/pip.txt; \
+    fi
 
 FROM ${BASE_RUNTIME} AS runtime
 
