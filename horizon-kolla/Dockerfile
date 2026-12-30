@@ -232,6 +232,33 @@ RUN if [ -n "${MANILA_UI_REF}" ]; then \
         && ls /var/lib/kolla/venv/lib/python3*/site-packages/manila_ui/local/local_settings.d/*.py >/dev/null; \
     fi
 
+# designate-dashboard ships in the kolla base. The fork offers private zones
+# and their router when DESIGNATE_PRIVATE_ZONES is set, which is off by
+# default; without it the panel behaves like the kolla build. Empty (2026.1)
+# keeps that build. The rules are those of manila-ui above.
+ARG DESIGNATE_UI_GIT=https://github.com/fivetime/designate-dashboard
+ARG DESIGNATE_UI_REF=""
+RUN if [ -n "${DESIGNATE_UI_REF}" ]; then \
+        /var/lib/kolla/venv/bin/pip install --no-cache-dir --no-deps --force-reinstall \
+            "designate-dashboard @ git+${DESIGNATE_UI_GIT}@${DESIGNATE_UI_REF}" \
+        && /var/lib/kolla/venv/bin/pip check \
+        # the git install leaves the catalogs uncompiled
+        && for d in django djangojs; do \
+             for po in /var/lib/kolla/venv/lib/python3.*/site-packages/designatedashboard/locale/*/LC_MESSAGES/$d.po; do \
+               [ -e "$po" ] || continue; \
+               /var/lib/kolla/venv/bin/pybabel compile -i "$po" -o "${po%.po}.mo" || exit 1; \
+             done; \
+           done \
+        # guards: the feature is the reason for this layer, a 0.x version
+        # means pbr saw no tag, and extra_panels needs enabled/
+        && grep -q DESIGNATE_PRIVATE_ZONES \
+             /var/lib/kolla/venv/lib/python3*/site-packages/designatedashboard/api/rest/designate.py \
+        && ls /var/lib/kolla/venv/lib/python3*/site-packages/designatedashboard/static/designatedashboard/resources/os-designate-zone/scope.service.js \
+             /var/lib/kolla/venv/lib/python3*/site-packages/designatedashboard/enabled/_[1-9]*.py >/dev/null \
+        && /var/lib/kolla/venv/bin/python3 -c "import importlib.metadata as m; \
+v = m.version('designate-dashboard'); assert not v.startswith('0.'), v"; \
+    fi
+
 # The fivetime panels (raas-ui, daas-ui) go in their own layer with the
 # secret mount, kept apart from the public plugins above so a token
 # rotation or a panel bump does not invalidate their (slow,
