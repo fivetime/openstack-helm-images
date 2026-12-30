@@ -18,10 +18,12 @@ EOF
 # Python packages installed into the venv in addition to the project.
 # Fork additions: confluent-kafka (oslo.messaging kafka driver, Redpanda);
 # cryptography (PyMySQL caching_sha2_password full auth on a server cache
-# miss); psycopg2-binary (PostgreSQL).
+# miss); etcd3gw (tooz etcd3 driver, the producers share the zones through
+# it); psycopg2-binary (PostgreSQL).
 COPY <<EOF /etc/image_info/python_packages.txt
 confluent-kafka
 cryptography
+etcd3gw
 fluent-logger
 psycopg2-binary
 pymysql
@@ -49,6 +51,47 @@ RUN sed -i '/^designate===/d' /upper-constraints.txt \
          /tmp/designate \
     && git -C /tmp/designate log --oneline -1 > /etc/image_info/project.txt \
     && rm -rf /tmp/designate \
+    && uv pip freeze > /etc/image_info/pip.txt
+
+# cotyledon: Python 3.14 made 'forkserver' the default multiprocessing start
+# method on Linux and cotyledon 2.2.0 follows the default, so its workers no
+# longer inherit the logging set up in the master (INFO lost, errors printed
+# as the bare message). The fork keeps forking (sileht/cotyledon#94). Only the
+# cells that set COTYLEDON_REF install it -- the 2026.2 ones, the first on
+# Python 3.14. The ref is a commit, so the layer needs no cache-bust.
+ARG COTYLEDON_REPO=https://github.com/fivetime/cotyledon
+ARG COTYLEDON_REF=
+RUN if [ -n "${COTYLEDON_REF}" ]; then \
+        sed -i '/^cotyledon===/d' /upper-constraints.txt \
+        && uv pip install --no-deps "cotyledon @ git+${COTYLEDON_REPO}@${COTYLEDON_REF}" \
+        && echo "${COTYLEDON_REPO}@${COTYLEDON_REF}" > /etc/image_info/cotyledon.txt \
+        && uv pip freeze > /etc/image_info/pip.txt; \
+    fi
+
+# etcd3gw and tooz: a client that logs in to etcd as a user. No release of
+# either has it yet (opendev review 1013860 for etcd3gw, bug 1837488 for
+# tooz). The forks add it, with the password read from a file, and keep
+# working with the credentials set while authentication is still disabled
+# on etcd. The tooz backend URL then takes
+# etcd3+https://USER@HOST:2379?password_file=/path. Only the cells that set
+# the refs install them; the refs are commits, so the layer needs no
+# cache-bust. TOOZ_AUTH_REF must be a backport onto the tooz release of the cell.
+ARG ETCD3GW_AUTH_REPO=https://github.com/fivetime/openstack-etcd3gw
+ARG ETCD3GW_AUTH_REF=
+ARG TOOZ_AUTH_REPO=https://github.com/fivetime/openstack-tooz
+ARG TOOZ_AUTH_REF=
+RUN if [ -n "${ETCD3GW_AUTH_REF}" ]; then \
+        sed -i '/^etcd3gw===/d' /upper-constraints.txt \
+        && uv pip install --no-deps "etcd3gw @ git+${ETCD3GW_AUTH_REPO}@${ETCD3GW_AUTH_REF}" \
+        && echo "${ETCD3GW_AUTH_REPO}@${ETCD3GW_AUTH_REF}" > /etc/image_info/etcd3gw.txt \
+        && python -c "import etcd3gw; etcd3gw.client(username='u', password_file='/nonexistent')"; \
+    fi \
+    && if [ -n "${TOOZ_AUTH_REF}" ]; then \
+        sed -i '/^tooz===/d' /upper-constraints.txt \
+        && uv pip install --no-deps "tooz @ git+${TOOZ_AUTH_REPO}@${TOOZ_AUTH_REF}" \
+        && echo "${TOOZ_AUTH_REPO}@${TOOZ_AUTH_REF}" > /etc/image_info/tooz.txt \
+        && python -c "import inspect, tooz.drivers.etcd3gw as d; assert 'password_file' in inspect.getsource(d)"; \
+    fi \
     && uv pip freeze > /etc/image_info/pip.txt
 
 FROM ${BASE_RUNTIME} AS runtime
