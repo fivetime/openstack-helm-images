@@ -31,7 +31,7 @@
             - OCTAVIA_REF=stable/2026.2
             - OVN_PROVIDER_REPO=https://github.com/fivetime/ovn-octavia-provider
             - OVN_PROVIDER_REF=master
-            - INCUS_PROVIDER_REF=7e095f74482ab50fc31cb0a40da38f22c2c84eef
+            - INCUS_PROVIDER_REF=a5abd1fd6a4f726b8d8df0931f85618a1fa7f001
             - CONSTRAINTS=https://opendev.org/openstack/requirements/raw/branch/stable/2026.2/upper-constraints.txt
         # Production since 2026-10-16: Octavia from the fork's master (upstream
         # master plus the load balancer resize API, 890215, and the provider
@@ -41,9 +41,10 @@
         # policy action (Gerrit 1001218/1001219, LP #2060539) needs a
         # constant no release carries, and octavia resolves it at import
         # time, so a released wheel stops every octavia process.
-        # This revision DOES carry a schema change, 2574e1ba5794, which
-        # inserts the REDIRECT_SCHEME row into l7policy_action: db_sync has
-        # to run this image, not an older one.
+        # This revision DOES carry schema changes, up to 8d3f0a6c5b21, which
+        # adds l7policy.reject_http_code and l7policy.request_headers:
+        # db_sync has to run this image, not an older one, and before the
+        # API starts on it.
         - context: octavia
           repository: openstackhelm/octavia
           container_filename: Dockerfile.alpine
@@ -61,7 +62,7 @@
             - OCTAVIA_LIB_REF=master
             - OVN_PROVIDER_REPO=https://github.com/fivetime/ovn-octavia-provider
             - OVN_PROVIDER_REF=master
-            - INCUS_PROVIDER_REF=7e095f74482ab50fc31cb0a40da38f22c2c84eef
+            - INCUS_PROVIDER_REF=a5abd1fd6a4f726b8d8df0931f85618a1fa7f001
             - CONSTRAINTS=https://opendev.org/openstack/requirements/raw/branch/master/upper-constraints.txt
             # oslo.messaging from our fork, tag 2026.12.25, as in the 2026.2
             # venv_builder (zuul.d/venv_builder.yaml says what it adds).
