@@ -67,7 +67,7 @@
             # (bcc56c97) plus private pools, off by default. Both are commits.
             - "DESIGNATE_REPO=https://github.com/fivetime/openstack-designate"
             - "DESIGNATE_REF=3f68308eaddb280b08829f32be77aa7d98cb52e5"
-            - "PARALLAX_DESIGNATE_REF=63ba8fbdb355cd6e9609bdda204390f611f17a6c"
+            - "PARALLAX_DESIGNATE_REF=c74507949a67527d80c7fa6a4654adaed3264c99"
             # fivetime/cotyledon fix/default-fork-start-method, see the
             # cotyledon note in designate/Dockerfile.
             - "COTYLEDON_REF=e76637295655dc9b4561bdd2cafc677135e9bd3f"
