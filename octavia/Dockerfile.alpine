@@ -32,7 +32,7 @@ ARG INCUS_PROVIDER_REPO=https://github.com/fivetime/octavia-incus-provider
 # the RUN layer below hit cache forever and quietly build old code.
 # Listed in zuul_to_matrix.py's PINNED_BUILD_ARGS, which enforces that
 # this default and the build-local.d pin stay equal.
-ARG INCUS_PROVIDER_REF=7e095f74482ab50fc31cb0a40da38f22c2c84eef
+ARG INCUS_PROVIDER_REF=a5abd1fd6a4f726b8d8df0931f85618a1fa7f001
 # pbr derives a version from git; the shallow detached checkout below
 # has no tags, so it is stated instead. The commit is the real identity
 # and it is recorded in /etc/image_info/project.txt.
@@ -225,6 +225,7 @@ RUN export PYTHONDONTWRITEBYTECODE=1 \
  && python3 -c "import ovs.json as j; assert j.PARSER == j.PARSER_C, 'ovs without its C JSON parser'; print('ovs C JSON parser OK')" \
  && python3 -c "import ovs.db.idl as i; from ovn_octavia_provider.ovsdb import ovsdb_monitor as o; from incus_octavia_provider.ovsdb import ovsdb_monitor as n; assert hasattr(i.Row, 'committed') and not i.Idl.lazy_rows and o.BaseOvnIdl.lazy_rows and n.OvnIdl.lazy_rows, 'ovs or a provider without lazy rows'; print('ovs lazy rows OK')" \
  && if [ -n "${OCTAVIA_LIB_REF}" ]; then \
-        python3 -c "from octavia_lib.common import constants as c; assert 'REDIRECT_SCHEME' in c.SUPPORTED_L7POLICY_ACTIONS, 'octavia-lib without REDIRECT_SCHEME'; print('REDIRECT_SCHEME OK')"; \
+        python3 -c "from octavia_lib.common import constants as c; assert 'REDIRECT_SCHEME' in c.SUPPORTED_L7POLICY_ACTIONS, 'octavia-lib without REDIRECT_SCHEME'; print('REDIRECT_SCHEME OK')" \
+     && python3 -c "from octavia_lib.api.drivers.data_models import L7Policy; L7Policy(reject_http_code=404, request_headers=[]); print('L7 policy fields OK')"; \
     fi \
  && echo "venv layout OK (octavia in /var/lib/openstack)"
