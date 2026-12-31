@@ -6,7 +6,7 @@ ARG PYTHON_IMAGE=docker.io/library/python:3.14-slim-trixie
 FROM ${PYTHON_IMAGE} AS source
 
 ARG INTERLOCK_REPO=https://github.com/fivetime/openstack-interlock.git
-ARG INTERLOCK_REF=50c9790b79c460fa9c62bfc5bba17a8f5af40f43
+ARG INTERLOCK_REF=3ddfaf0e3f31b158bfd0b6384fd1b8f8995f65ea
 
 USER root
 # The repositories are private; see Dockerfile.incus.
