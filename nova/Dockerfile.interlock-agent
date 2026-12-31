@@ -1,0 +1,54 @@
+# syntax=docker/dockerfile:1
+# interlock-agent of OpenStack Interlock, for every compute machine, with the
+# plugins of Incus and Kata and the gate of Incus. It runs as root and may be
+# given the socket of a hypervisor: pin it by digest.
+ARG PYTHON_IMAGE=docker.io/library/python:3.14-slim-trixie
+FROM ${PYTHON_IMAGE} AS source
+
+ARG INTERLOCK_REPO=https://github.com/fivetime/openstack-interlock.git
+ARG INTERLOCK_REF=50c9790b79c460fa9c62bfc5bba17a8f5af40f43
+ARG NOVA_INCUS_REPO=https://github.com/fivetime/nova-incus-driver.git
+ARG NOVA_INCUS_REF=75b8dcfb6c67a2d2b8465d4f634f9db4b3633887
+ARG NOVA_KATA_REPO=https://github.com/fivetime/openstack-nova-kata.git
+ARG NOVA_KATA_REF=b8f917ebf3a17d4eeda941a05549f3276ab6a828
+
+USER root
+# The repositories are private; see Dockerfile.incus.
+RUN --mount=type=secret,id=src_repo_token \
+    apt-get update -q && apt-get install -qy --no-install-recommends git \
+ && if [ -s /run/secrets/src_repo_token ]; then \
+        token="$(cat /run/secrets/src_repo_token)"; \
+        git config --global \
+          url."https://x-access-token:${token}@github.com/".insteadOf \
+          "https://github.com/"; \
+    fi \
+ && fetch() { \
+        git init -q "$1" \
+        && git -C "$1" fetch -q --depth=1 "$2" "$3" \
+        && git -C "$1" checkout -q --detach FETCH_HEAD; \
+    } \
+ && fetch /src/core "${INTERLOCK_REPO}" "${INTERLOCK_REF}" \
+ && fetch /src/incus "${NOVA_INCUS_REPO}" "${NOVA_INCUS_REF}" \
+ && fetch /src/kata "${NOVA_KATA_REPO}" "${NOVA_KATA_REF}" \
+ && rm -f /root/.gitconfig \
+ && python -m venv /agent \
+ && /agent/bin/pip install --no-cache-dir -c /src/core/images/constraints.txt \
+        "/src/core[agent]" /src/incus/interlock-driver /src/kata/interlock-driver \
+ && mkdir -p /out/usr/local/sbin /agent/image_info \
+ && install -m 0755 /src/incus/tools/openstack-incus-compute-admission \
+        /out/usr/local/sbin/ \
+ && for name in core incus kata; do \
+        git -C "/src/${name}" log --format="${name} %H" -1; \
+    done > /agent/image_info/interlock.txt
+
+FROM ${PYTHON_IMAGE}
+# The agent asks `ip` for the addresses of the machine.
+RUN apt-get update -q && apt-get install -qy --no-install-recommends iproute2 \
+ && rm -rf /var/lib/apt/lists/*
+COPY --from=source /agent /agent
+COPY --from=source /out/ /
+ENV PATH=/agent/bin:/usr/local/sbin:/usr/local/bin:/usr/bin:/bin PYTHONDONTWRITEBYTECODE=1
+RUN python -c "from importlib.metadata import entry_points; found = {e.name: e.load() for e in entry_points(group='interlock.release.drivers')}; assert set(found) == {'incus', 'kata'}, found" \
+ && interlock-agent --help > /dev/null && ip -V \
+ && test -x /usr/local/sbin/openstack-incus-compute-admission \
+ && python -m pip check
