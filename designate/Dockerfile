@@ -96,6 +96,27 @@ RUN if [ -n "${ETCD3GW_AUTH_REF}" ]; then \
     fi \
     && uv pip freeze > /etc/image_info/pip.txt
 
+# oslo.messaging: replaces the one of venv_builder in this image alone. Its
+# branch adds a bound to the backlog of notification listeners (opendev
+# review 999240, not for RPC servers): designate-sink reads a topic of Kafka
+# from its start when its group is new, faster than it works, and took 6 GB.
+# Only the cells that set the ref (a commit) install it. *_GIT and not *_REPO,
+# as below. The version is named as venv_builder does.
+ARG OSLO_MESSAGING_GIT=https://github.com/fivetime/oslo.messaging
+ARG DESIGNATE_OSLO_MESSAGING_REF=
+RUN if [ -n "${DESIGNATE_OSLO_MESSAGING_REF}" ]; then \
+        git clone --filter=blob:none ${OSLO_MESSAGING_GIT} /tmp/oslo.messaging \
+        && git -C /tmp/oslo.messaging checkout -q ${DESIGNATE_OSLO_MESSAGING_REF} \
+        && version="$(git -C /tmp/oslo.messaging describe --tags --abbrev=0)+g$(git -C /tmp/oslo.messaging rev-parse --short=8 HEAD)" \
+        && sed -i "s|^oslo.messaging===.*|oslo.messaging===${version}|" /upper-constraints.txt \
+        && PBR_VERSION="${version}" uv pip install --no-deps /tmp/oslo.messaging \
+        && rm -rf /tmp/oslo.messaging \
+        && echo "${OSLO_MESSAGING_GIT}@${DESIGNATE_OSLO_MESSAGING_REF}" > /etc/image_info/oslo.messaging.txt \
+        && python -c "from oslo_messaging.notify import listener; from oslo_messaging.rpc import server; \
+assert listener.NotificationServer._bound_backlog and not server.RPCServer._bound_backlog" \
+        && uv pip freeze > /etc/image_info/pip.txt; \
+    fi
+
 # parallax-designate: the backend that writes the zones of a private pool to
 # Parallax. Needs the fivetime fork of Designate; it does nothing until a pool
 # in pools.yaml has a target of type parallax. Private repository, so CI

@@ -66,8 +66,8 @@
             # fivetime/openstack-designate private-pools-2026.2: stable/2026.2
             # (bcc56c97) plus private pools, off by default. Both are commits.
             - "DESIGNATE_REPO=https://github.com/fivetime/openstack-designate"
-            - "DESIGNATE_REF=3f68308eaddb280b08829f32be77aa7d98cb52e5"
-            - "PARALLAX_DESIGNATE_REF=c74507949a67527d80c7fa6a4654adaed3264c99"
+            - "DESIGNATE_REF=12c040563371a4cc3c0d68d47b4d620899b98ca6"
+            - "PARALLAX_DESIGNATE_REF=70d6ed9fc470e6c2b54a7adc6cdaca379661de89"
             # fivetime/cotyledon fix/default-fork-start-method, see the
             # cotyledon note in designate/Dockerfile.
             - "COTYLEDON_REF=e76637295655dc9b4561bdd2cafc677135e9bd3f"
@@ -76,6 +76,9 @@
             # as a user, see the etcd3gw note in the Dockerfile.
             - "ETCD3GW_AUTH_REF=c7b6e1e094bb141fd1240f1ce5925d5b4d2ff64d"
             - "TOOZ_AUTH_REF=06c9e65b10a376ac04651827de476e1cd46d2ff3"
+            # fivetime/oslo.messaging fivetime/designate-2026.2: the commit in
+            # zuul.d/venv_builder.yaml plus a bound for the sink. Move both.
+            - "DESIGNATE_OSLO_MESSAGING_REF=52028f99c441e328bad9ce0fe76d0e98ccde9d1e"
     files: &designate_files
       - designate/.*
       - zuul.d/designate.yaml
