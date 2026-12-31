@@ -105,7 +105,7 @@
           tags:
             - 2026.2-debian_trixie
           build_args:
-            - INTERLOCK_REF=50c9790b79c460fa9c62bfc5bba17a8f5af40f43
+            - INTERLOCK_REF=3ddfaf0e3f31b158bfd0b6384fd1b8f8995f65ea
 
 - job:
     name: build-local-interlock-agent
