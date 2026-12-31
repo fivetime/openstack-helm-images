@@ -76,6 +76,23 @@
             - NOVA_INCUS_REF=854bcee7e49435fa5b03930e09dba5aa6ed2adeb
 
 - job:
+    name: build-local-interlock-release
+    description: Build the return side of OpenStack Interlock with its drivers.
+    vars:
+      container_images:
+        - context: nova
+          repository: openstackhelm/interlock-release
+          container_filename: Dockerfile.interlock-release
+          arch:
+            - linux/amd64
+          tags:
+            - 2026.2-alpine_3.24
+          build_args:
+            - INTERLOCK_REF=5ac3e8715b033d2429f871d71a2cd1614474af7f
+            - NOVA_INCUS_REF=75b8dcfb6c67a2d2b8465d4f634f9db4b3633887
+            - NOVA_KATA_REF=b8f917ebf3a17d4eeda941a05549f3276ab6a828
+
+- job:
     name: build-local-nova-fence
     description: Build the fencing controller and probers of nova-quarantine.
     vars:
