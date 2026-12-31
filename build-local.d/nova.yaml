@@ -88,7 +88,7 @@
           tags:
             - 2026.2-alpine_3.24
           build_args:
-            - INTERLOCK_REF=5ac3e8715b033d2429f871d71a2cd1614474af7f
+            - INTERLOCK_REF=5b570cf9164fcdcd1300d3e8af45d91d8b2bcda7
             - NOVA_INCUS_REF=75b8dcfb6c67a2d2b8465d4f634f9db4b3633887
             - NOVA_KATA_REF=b8f917ebf3a17d4eeda941a05549f3276ab6a828
 
@@ -120,7 +120,7 @@
           tags:
             - 2026.2-debian_trixie
           build_args:
-            - INTERLOCK_REF=50c9790b79c460fa9c62bfc5bba17a8f5af40f43
+            - INTERLOCK_REF=5b570cf9164fcdcd1300d3e8af45d91d8b2bcda7
             - NOVA_INCUS_REF=75b8dcfb6c67a2d2b8465d4f634f9db4b3633887
             - NOVA_KATA_REF=b8f917ebf3a17d4eeda941a05549f3276ab6a828
 
