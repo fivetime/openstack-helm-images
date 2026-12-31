@@ -1,0 +1,63 @@
+# syntax=docker/dockerfile:1
+# interlock-release of OpenStack Interlock with the drivers of Incus and Kata:
+# it returns compute services to work once their hosts are proved harmless.
+# The other programs of Interlock have an image without Nova and Ceph, built
+# in its own repository. The base provides the Ceph client and the Nova and
+# driver modules that the ID-map registry tool imports; it need not be the
+# digest the Nova release runs.
+ARG NOVA_INCUS_IMAGE=ghcr.io/fivetime/openstackhelm/nova-incus@sha256:780ec305600c5336d2205244b6278a55af0b0bd5c987aef9a0359f1799317552
+FROM ${NOVA_INCUS_IMAGE} AS source
+
+ARG INTERLOCK_REPO=https://github.com/fivetime/openstack-interlock.git
+ARG INTERLOCK_REF=5ac3e8715b033d2429f871d71a2cd1614474af7f
+ARG NOVA_INCUS_REPO=https://github.com/fivetime/nova-incus-driver.git
+ARG NOVA_INCUS_REF=75b8dcfb6c67a2d2b8465d4f634f9db4b3633887
+ARG NOVA_KATA_REPO=https://github.com/fivetime/openstack-nova-kata.git
+ARG NOVA_KATA_REF=b8f917ebf3a17d4eeda941a05549f3276ab6a828
+
+USER root
+# The repositories are private; see Dockerfile.incus.
+RUN --mount=type=secret,id=src_repo_token \
+    apk add --no-cache git \
+ && if [ -s /run/secrets/src_repo_token ]; then \
+        token="$(cat /run/secrets/src_repo_token)"; \
+        git config --global \
+          url."https://x-access-token:${token}@github.com/".insteadOf \
+          "https://github.com/"; \
+    fi \
+ && fetch() { \
+        git init -q "$1" \
+        && git -C "$1" fetch -q --depth=1 "$2" "$3" \
+        && git -C "$1" checkout -q --detach FETCH_HEAD; \
+    } \
+ && fetch /src/core "${INTERLOCK_REPO}" "${INTERLOCK_REF}" \
+ && fetch /src/incus "${NOVA_INCUS_REPO}" "${NOVA_INCUS_REF}" \
+ && fetch /src/kata "${NOVA_KATA_REPO}" "${NOVA_KATA_REF}" \
+ && rm -f /root/.gitconfig \
+ && mkdir -p /out/usr/local/sbin /out/etc/image_info /wheels \
+ && python -m pip wheel --no-cache-dir --no-deps -w /wheels \
+        /src/core /src/incus/interlock-driver /src/kata/interlock-driver \
+ && install -m 0755 /src/incus/tools/openstack-incus-idmap-registry.py \
+        /out/usr/local/sbin/openstack-incus-idmap-registry \
+ && for name in core incus kata; do \
+        git -C "/src/${name}" log --format="${name} %H" -1; \
+    done > /out/etc/image_info/interlock.txt
+
+FROM ${NOVA_INCUS_IMAGE}
+
+USER root
+COPY --from=source /wheels /tmp/wheels
+RUN core="$(ls /tmp/wheels/nova_quarantine-*.whl)" \
+ && python -m pip install --no-cache-dir -c /upper-constraints.txt \
+        "${core}[interlock]" /tmp/wheels/interlock_*.whl \
+ && rm -rf /tmp/wheels \
+ && find /var/lib/openstack -type d -name __pycache__ -prune -exec rm -rf {} +
+COPY --from=source /out/ /
+ENV PYTHONDONTWRITEBYTECODE=1
+# The chart runs it as this user, with a read-only root.
+USER 65532:65532
+RUN python -c "from importlib.metadata import entry_points; from interlock.release import plugin; found = {e.name: e.load() for e in entry_points(group='interlock.release.drivers')}; assert set(found) == {'incus', 'kata'}, found; assert all(issubclass(c, plugin.Driver) for c in found.values())" \
+ && interlock-release --help > /dev/null \
+ && openstack-incus-idmap-registry --help > /dev/null \
+ && rados --version && rbd --version \
+ && python -m pip check
