@@ -6,7 +6,7 @@ ARG PYTHON_IMAGE=docker.io/library/python:3.14-slim-trixie
 FROM ${PYTHON_IMAGE} AS source
 
 ARG INTERLOCK_REPO=https://github.com/fivetime/openstack-interlock.git
-ARG INTERLOCK_REF=50c9790b79c460fa9c62bfc5bba17a8f5af40f43
+ARG INTERLOCK_REF=5b570cf9164fcdcd1300d3e8af45d91d8b2bcda7
 ARG NOVA_INCUS_REPO=https://github.com/fivetime/nova-incus-driver.git
 ARG NOVA_INCUS_REF=75b8dcfb6c67a2d2b8465d4f634f9db4b3633887
 ARG NOVA_KATA_REPO=https://github.com/fivetime/openstack-nova-kata.git
