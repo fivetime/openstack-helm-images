@@ -1,0 +1,43 @@
+# syntax=docker/dockerfile:1
+# The programs of OpenStack Interlock on the control nodes: interlock-fence,
+# interlock-api, interlock-prober and interlock-manage. It has no driver, no
+# Nova and no Ceph client; interlock-release has an image of its own.
+ARG PYTHON_IMAGE=docker.io/library/python:3.14-slim-trixie
+FROM ${PYTHON_IMAGE} AS source
+
+ARG INTERLOCK_REPO=https://github.com/fivetime/openstack-interlock.git
+ARG INTERLOCK_REF=50c9790b79c460fa9c62bfc5bba17a8f5af40f43
+
+USER root
+# The repositories are private; see Dockerfile.incus.
+RUN --mount=type=secret,id=src_repo_token \
+    apt-get update -q && apt-get install -qy --no-install-recommends git \
+ && if [ -s /run/secrets/src_repo_token ]; then \
+        token="$(cat /run/secrets/src_repo_token)"; \
+        git config --global \
+          url."https://x-access-token:${token}@github.com/".insteadOf \
+          "https://github.com/"; \
+    fi \
+ && fetch() { \
+        git init -q "$1" \
+        && git -C "$1" fetch -q --depth=1 "$2" "$3" \
+        && git -C "$1" checkout -q --detach FETCH_HEAD; \
+    } \
+ && fetch /src/core "${INTERLOCK_REPO}" "${INTERLOCK_REF}" \
+ && rm -f /root/.gitconfig \
+ && python -m venv /control \
+ && /control/bin/pip install --no-cache-dir -c /src/core/images/constraints.txt \
+        "/src/core[interlock]" gunicorn \
+ && mkdir -p /control/image_info \
+ && git -C /src/core log --format="core %H" -1 > /control/image_info/interlock.txt
+
+FROM ${PYTHON_IMAGE}
+COPY --from=source /control /control
+ENV PATH=/control/bin:/usr/local/bin:/usr/bin:/bin PYTHONDONTWRITEBYTECODE=1
+# interlock-manage notes who it was.
+RUN echo 'interlock:x:65532:65532::/tmp:/usr/sbin/nologin' >> /etc/passwd
+# The chart runs it as this user, with a read-only root.
+USER 65532:65532
+RUN interlock-fence --help > /dev/null && interlock-prober --help > /dev/null \
+ && interlock-manage --help > /dev/null && gunicorn --version \
+ && python -m pip check

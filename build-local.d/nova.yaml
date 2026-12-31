@@ -93,6 +93,38 @@
             - NOVA_KATA_REF=b8f917ebf3a17d4eeda941a05549f3276ab6a828
 
 - job:
+    name: build-local-interlock-control
+    description: Build the fence, API and prober of OpenStack Interlock.
+    vars:
+      container_images:
+        - context: nova
+          repository: openstackhelm/interlock-control
+          container_filename: Dockerfile.interlock-control
+          arch:
+            - linux/amd64
+          tags:
+            - 2026.2-debian_trixie
+          build_args:
+            - INTERLOCK_REF=50c9790b79c460fa9c62bfc5bba17a8f5af40f43
+
+- job:
+    name: build-local-interlock-agent
+    description: Build the agent of OpenStack Interlock with its drivers.
+    vars:
+      container_images:
+        - context: nova
+          repository: openstackhelm/interlock-agent
+          container_filename: Dockerfile.interlock-agent
+          arch:
+            - linux/amd64
+          tags:
+            - 2026.2-debian_trixie
+          build_args:
+            - INTERLOCK_REF=50c9790b79c460fa9c62bfc5bba17a8f5af40f43
+            - NOVA_INCUS_REF=75b8dcfb6c67a2d2b8465d4f634f9db4b3633887
+            - NOVA_KATA_REF=b8f917ebf3a17d4eeda941a05549f3276ab6a828
+
+- job:
     name: build-local-nova-fence
     description: Build the fencing controller and probers of nova-quarantine.
     vars:
