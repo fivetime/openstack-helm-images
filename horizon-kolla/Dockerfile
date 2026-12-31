@@ -254,6 +254,8 @@ RUN if [ -n "${DESIGNATE_UI_REF}" ]; then \
         && grep -q DESIGNATE_PRIVATE_ZONES \
              /var/lib/kolla/venv/lib/python3*/site-packages/designatedashboard/api/rest/designate.py \
         && ls /var/lib/kolla/venv/lib/python3*/site-packages/designatedashboard/static/designatedashboard/resources/os-designate-zone/scope.service.js \
+             /var/lib/kolla/venv/lib/python3*/site-packages/designatedashboard/locale/zh_Hans/LC_MESSAGES/django.mo \
+             /var/lib/kolla/venv/lib/python3*/site-packages/designatedashboard/locale/zh_Hans/LC_MESSAGES/djangojs.mo \
              /var/lib/kolla/venv/lib/python3*/site-packages/designatedashboard/enabled/_[1-9]*.py >/dev/null \
         && /var/lib/kolla/venv/bin/python3 -c "import importlib.metadata as m; \
 v = m.version('designate-dashboard'); assert not v.startswith('0.'), v"; \

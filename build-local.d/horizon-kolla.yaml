@@ -50,6 +50,6 @@
             # manila-ui fork master: translations for all languages
             - MANILA_UI_REF=c4f3983be58169b82a0160166470b197999e5c9e
             # designate-dashboard fork, branch private-zones-2026.2
-            - DESIGNATE_UI_REF=7d2519bc016453f9ad15f126f59f3ea48ec39327
+            - DESIGNATE_UI_REF=b083dd59231c46e9f437dcd4cc652f5622ca6865
             - RAAS_UI_REF=5f9f72db3825cbcd4fe77979218a336660b72515
             - DAAS_UI_REF=eb5c34c3125261ea56779795f9cbc98a31da1e0b
