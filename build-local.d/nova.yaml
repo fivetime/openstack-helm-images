@@ -170,8 +170,8 @@
           arch:
             - linux/amd64
           tags:
-            - 2026.2-20270101
+            - 2026.2-20270101b
           build_args:
-            - NOVA_KATA_REF=c067a9783d110ad395c782b4e7b6900d1aecaddf
-            - NOVA_KATA_BUNDLE_TAG=20270101
-            - NOVA_KATA_BUNDLE_SHA256=90546a65a5e0ff34f4752266fab2a032ed0c52ed4d64035140479ec4e1450ca1
+            - NOVA_KATA_REF=463ba23e5116f8056462a2483159481121f67a1c
+            - NOVA_KATA_BUNDLE_TAG=20270101b
+            - NOVA_KATA_BUNDLE_SHA256=601fd41268991bb68d12ecfe545becdf32a6275cdda08f36467097cef52866ad
