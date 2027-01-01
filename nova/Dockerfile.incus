@@ -126,7 +126,6 @@ RUN --mount=type=secret,id=src_repo_token \
  && /var/lib/openstack/bin/python -c "import sys; from importlib.metadata import version; import oslo_messaging, oslo_messaging._drivers.impl_rabbit, oslo_messaging._drivers.impl_kafka; assert version('oslo.messaging') == sys.argv[1], version('oslo.messaging'); assert callable(oslo_messaging.cleanup_rpc_server); print('oslo.messaging', sys.argv[1], 'OK')" "${OSLO_MESSAGING_VERSION}" \
  && mkdir -p /opt/nova-incus-runtime/usr/local/sbin /etc/image_info \
  && cp /tmp/nova-incus/tools/openstack-incus-compute-admission \
-        /tmp/nova-incus/tools/openstack-incus-fence-agent-provider \
         /opt/nova-incus-runtime/usr/local/sbin/ \
  && chmod 0755 /opt/nova-incus-runtime/usr/local/sbin/* \
  && { \
