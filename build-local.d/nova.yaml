@@ -60,22 +60,6 @@
             - NOVA_INCUS_REF=e861756220ab9fcc4c612146edc40da1f38707a5
 
 - job:
-    name: build-local-nova-quarantine-incus
-    description: Build the controller and agent that return Incus computes to service.
-    vars:
-      container_images:
-        - context: nova
-          repository: openstackhelm/nova-quarantine-incus
-          container_filename: Dockerfile.quarantine-incus
-          arch:
-            - linux/amd64
-          tags:
-            - 2026.2-alpine_3.24
-          build_args:
-            - NOVA_QUARANTINE_REF=c6320dabf9e392d253fc4d8b16874a4029dafcda
-            - NOVA_INCUS_REF=854bcee7e49435fa5b03930e09dba5aa6ed2adeb
-
-- job:
     name: build-local-interlock-release
     description: Build the return side of OpenStack Interlock with its drivers.
     vars:
