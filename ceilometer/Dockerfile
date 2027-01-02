@@ -121,6 +121,27 @@ RUN if [ -n "${COTYLEDON_REF}" ]; then \
         && uv pip freeze > /etc/image_info/pip.txt; \
     fi
 
+# oslo.messaging: replaces the one of venv_builder in this image alone. Its
+# Kafka driver delivers the notifications it has fetched when it cannot commit
+# their offsets. The one in venv_builder drops them, and the resources that
+# they end stay open in Gnocchi. Only the cells that set the ref (a commit)
+# install it. *_GIT and not *_REPO, and the version named as venv_builder
+# does, as in designate/Dockerfile.
+ARG OSLO_MESSAGING_GIT=https://github.com/fivetime/oslo.messaging
+ARG CEILOMETER_OSLO_MESSAGING_REF=
+RUN if [ -n "${CEILOMETER_OSLO_MESSAGING_REF}" ]; then \
+        git clone --filter=blob:none ${OSLO_MESSAGING_GIT} /tmp/oslo.messaging \
+        && git -C /tmp/oslo.messaging checkout -q ${CEILOMETER_OSLO_MESSAGING_REF} \
+        && version="$(git -C /tmp/oslo.messaging describe --tags --abbrev=0)+g$(git -C /tmp/oslo.messaging rev-parse --short=8 HEAD)" \
+        && sed -i "s|^oslo.messaging===.*|oslo.messaging===${version}|" /upper-constraints.txt \
+        && PBR_VERSION="${version}" uv pip install --no-deps /tmp/oslo.messaging \
+        && rm -rf /tmp/oslo.messaging \
+        && echo "${OSLO_MESSAGING_GIT}@${CEILOMETER_OSLO_MESSAGING_REF}" > /etc/image_info/oslo.messaging.txt \
+        && python -c "import inspect; from oslo_messaging._drivers import impl_kafka as k; \
+assert 'commit_error' in inspect.getsource(k.ConsumerConnection.consume)" \
+        && uv pip freeze > /etc/image_info/pip.txt; \
+    fi
+
 FROM ${BASE_RUNTIME} AS runtime
 
 ENV PATH=/var/lib/openstack/bin:$PATH
