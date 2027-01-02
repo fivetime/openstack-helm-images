@@ -123,9 +123,9 @@ RUN if [ -n "${COTYLEDON_REF}" ]; then \
 
 # oslo.messaging: replaces the one of venv_builder in this image alone. Its
 # Kafka driver delivers the notifications it has fetched when it cannot commit
-# their offsets. The one in venv_builder drops them, and the resources that
-# they end stay open in Gnocchi. Only the cells that set the ref (a commit)
-# install it. *_GIT and not *_REPO, and the version named as venv_builder
+# their offsets, and when the agent stops. The one in venv_builder drops them,
+# and the resources that they end stay open in Gnocchi. Only the cells that set
+# the ref (a commit) install it. *_GIT and not *_REPO, and the version named as venv_builder
 # does, as in designate/Dockerfile.
 ARG OSLO_MESSAGING_GIT=https://github.com/fivetime/oslo.messaging
 ARG CEILOMETER_OSLO_MESSAGING_REF=

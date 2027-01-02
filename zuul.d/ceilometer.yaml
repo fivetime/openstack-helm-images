@@ -109,11 +109,12 @@
             # constraints are below. All three are the versions the master
             # constraints pin.
             - "CONSTRAINT_OVERRIDES=openstacksdk===4.26.0,keystoneauth1===5.20.0,cryptography===51.0.1"
-            # fivetime/oslo.messaging fivetime/master, tag 2027.1.2: the commit
-            # in zuul.d/venv_builder.yaml plus the delivery of notifications
-            # whose offsets could not be committed. Drop it once venv_builder
+            # fivetime/oslo.messaging fivetime/master, tag 2027.1.2.1: the
+            # commit in zuul.d/venv_builder.yaml plus the delivery of
+            # notifications whose offsets could not be committed, and of those
+            # already fetched when the agent stops. Drop it once venv_builder
             # has that commit.
-            - "CEILOMETER_OSLO_MESSAGING_REF=a7c5fedde0dca144d40beeba45af6dee146c282d"
+            - "CEILOMETER_OSLO_MESSAGING_REF=69d3178feea51e69e3c62c29fbd37b8f5aa8f2ff"
     files: &ceilometer_files
       - ceilometer/.*
       - zuul.d/ceilometer.yaml
